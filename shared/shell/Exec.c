@@ -130,6 +130,7 @@ static char *FindExtension(char *nearfile)
     @return TRUE on success, FALSE if the command is empty or has an
             unbalanced quotation mark.
 
+    @retval TRUE Success.
     @retval FALSE The command is empty or has an unbalanced quotation
                   mark.
 */
