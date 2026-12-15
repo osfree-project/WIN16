@@ -1,0 +1,12 @@
+1 wave
+======
+
+clipbrd
+clock
+control
+notepad
+progman
+reversi
+setup
+taskman
+winver
