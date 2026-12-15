@@ -1,3 +1,12 @@
+/*!
+ * @file setup.c
+ * @brief Main entry point and orchestration for the Windows 3.0 Setup Stage 1 (DOS part).
+ *
+ * This module initializes the setup configuration, parses command-line arguments,
+ * coordinates hardware detection, drives the user interface flow, and triggers
+ * the file copying and system configuration processes.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,8 +22,20 @@
 #include "section_list.h"
 #include "inf_parser.h"
 
+/*!
+ * @brief Launches Stage 2 of the setup process (Windows environment).
+ *
+ * Constructs the path to WIN.COM in the target Windows directory and
+ * executes it using the system shell. If WIN.COM is not found, it
+ * prints a success message and exits gracefully.
+ *
+ * @param[in] config Pointer to the initialized SetupConfig structure.
+ * @return Exit status from the system call, or 0 if WIN.COM is not found.
+ * @retval 0 WIN.COM was not found in the target directory, setup completed without launching Windows.
+ * @retval non-zero The exit status returned by the system() call executing WIN.COM.
+ */
 int launch_stage2(const SetupConfig* config) {
-    char win_com_path[80];
+    char win_com_path[MAX_PATH];
     char command[512];
     
     /* Only try to launch Windows, not setup again */
@@ -36,6 +57,12 @@ int launch_stage2(const SetupConfig* config) {
     return 0;
 }
 
+/*!
+ * @brief Displays the command-line usage and available switches.
+ *
+ * Prints a help message to the standard output detailing all supported
+ * command-line arguments and terminates the program with exit code 0.
+ */
 void display_command_line_help(void) {
     printf("Windows Setup Command Line Switches:\n\n");
     printf("/?      Display this help message\n");
@@ -49,6 +76,18 @@ void display_command_line_help(void) {
     printf("/s:filename Specify the path for Windows installation disks\n\n");
 }
 
+/*!
+ * @brief Parses command-line arguments and updates the setup configuration.
+ *
+ * Iterates through the provided argv array, identifying switches and
+ * their corresponding values. Updates the SetupConfig structure with
+ * flags (e.g., network setup, admin setup) and paths (e.g., source path,
+ * custom INF file).
+ *
+ * @param[in] argc Argument count.
+ * @param[in] argv Array of argument strings.
+ * @param[in,out] config Pointer to the SetupConfig structure to be updated.
+ */
 void parse_command_line(int argc, char *argv[], SetupConfig* config) {
     int i;
     
@@ -135,10 +174,28 @@ void parse_command_line(int argc, char *argv[], SetupConfig* config) {
     }
 }
 
+/*!
+ * @brief Main entry point for the Setup executable.
+ *
+ * Orchestrates the entire Stage 1 setup sequence:
+ * -# Initializes default configuration and logging.
+ * -# Parses command-line arguments.
+ * -# Displays the welcome screen and loads the INF file.
+ * -# Detects hardware (CPU type) and prompts for user input (setup type, directory).
+ * -# Checks disk space and displays a confirmation screen.
+ * -# Parses the INF file for file copying and executes the copy process.
+ * -# Updates AUTOEXEC.BAT, CONFIG.SYS, and creates initial INI files.
+ * -# Launches Stage 2 (Windows setup).
+ *
+ * @param[in] argc Argument count.
+ * @param[in] argv Array of argument strings.
+ * @return 0 on success, 1 on critical failure.
+ * @retval 0 Setup completed successfully (files copied, configuration updated, Stage 2 launched).
+ * @retval 1 A critical error occurred (e.g., file copy failed).
+ */
 int main(int argc, char *argv[]) {
     SetupConfig config;
     int setup_type = 0;
-    char temp_dir[80];
     
     /* Initialize configuration */
     setup_config_init(&config);

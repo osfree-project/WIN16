@@ -4,7 +4,8 @@
 #include <stdio.h>
 #include <sys/stat.h>
 
-#define MAX_PATH 80
+// @todo FIX THIS!!
+#define MAX_PATH 260
 
 int is_source_file_newer(const char *source, const char *dest);
 int file_exists(const char *filename);
