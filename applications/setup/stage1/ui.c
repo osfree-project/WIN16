@@ -19,9 +19,9 @@ void init_ui(void) {
 /* Рисует стандартный заголовок */
 void draw_standard_header(void) {
     int i;
-    const char *title = "Windows Setup";
+    const char *title = "Janus Setup";
     
-    put_string_at(1, 1, "Windows Setup", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(1, 1, title, (MAIN_BG << 4) | MAIN_FG);
     put_string_at(0, 2, "\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd", (MAIN_BG << 4) | MAIN_FG);
 }
 

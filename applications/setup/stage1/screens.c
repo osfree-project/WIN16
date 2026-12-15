@@ -30,16 +30,15 @@ void setup_welcome(void) {
     draw_main_content_area();
     draw_standard_header();
     
-    put_string_at(8, 4, "Welcome to Setup.", (MAIN_BG << 4) | WHITE);
-    put_string_at(8, 6, "The Setup program for Windows 3.0 prepares Windows", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 7, "to run on your computer.", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 8, "Each Setup screen has basic instructions for", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 9, "completing a step of the installation.", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 10, "If you want additional information and instructions", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 11, "about a screen or option, please press the Help key, F1.", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 13, "To learn how to use Windows Setup, press F1.", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 15, "To install Windows on your computer now, press ENTER.", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 17, "To exit Setup without installing Windows, press F3.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 4, "Welcome to Setup.", (MAIN_BG << 4) | WHITE);
+    put_string_at(6, 6, "The Setup program for Janus 3.0 prepares Janus", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 7, "to run on your computer. Each Setup screen has basic instructions for", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 8, "completing a step of the installation. If you want additional", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 9, "information and instructions about a screen or option, please press", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 10, "the Help key, F1.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 12, "To learn how to use Janus Setup, press F1.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 14, "To install Janus on your computer now, press ENTER.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 16, "To exit Setup without installing Janus, press F3.", (MAIN_BG << 4) | MAIN_FG);
 
     while (!done) {
         if (kbhit()) {
