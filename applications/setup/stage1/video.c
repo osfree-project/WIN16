@@ -1,10 +1,42 @@
+/*!
+ * @file video.c
+ * @brief Low-level video output for the 80x25 text-mode display.
+ *
+ * Provides direct VRAM manipulation at 0xB8000000, BIOS-based video
+ * mode and cursor control, and full-screen / rectangular-area
+ * save/restore facilities used by the Setup UI.
+ */
 #include <dos.h>
 #include "video.h"
 
+/*!
+ * @brief Pointer to the color text-mode video memory (0xB8000000).
+ *
+ * Each cell is a ScreenChar (character + attribute byte). Hardcoded
+ * to the CGA/EGA/VGA color adapter address.
+ */
 static struct ScreenChar far *video_memory = (struct ScreenChar far *)0xB8000000L;
+
+/*!
+ * @brief Backup copy of the entire screen content.
+ *
+ * Filled by save_screen_state() and restored by restore_screen_state().
+ * Holds one ScreenChar per screen cell (80x25).
+ */
 static struct ScreenChar screen_buffer[SCREEN_HEIGHT][SCREEN_WIDTH];
+
+/*!
+ * @brief Flag indicating whether screen_buffer currently holds valid data.
+ *
+ * Set to 1 by save_screen_state(), reset to 0 by restore_screen_state().
+ */
 static int screen_saved = 0;
 
+/*!
+ * @brief Sets the video mode via BIOS INT 10h, function 00h.
+ *
+ * @param[in] mode Video mode number (e.g. 3 for 80x25 text).
+ */
 void set_video_mode(int mode) {
     union REGS regs;
     regs.h.ah = 0x00;
@@ -12,6 +44,12 @@ void set_video_mode(int mode) {
     int86(0x10, &regs, &regs);
 }
 
+/*!
+ * @brief Positions the hardware cursor via BIOS INT 10h, function 02h.
+ *
+ * @param[in] x Column (0-based).
+ * @param[in] y Row (0-based).
+ */
 void set_cursor_pos(int x, int y) {
     union REGS regs;
     regs.h.ah = 0x02;
@@ -21,6 +59,11 @@ void set_cursor_pos(int x, int y) {
     int86(0x10, &regs, &regs);
 }
 
+/*!
+ * @brief Returns the current cursor column via BIOS INT 10h, function 03h.
+ *
+ * @return Cursor column (0-based).
+ */
 int get_cursor_x(void) {
     union REGS regs;
     regs.h.ah = 0x03;
@@ -29,6 +72,11 @@ int get_cursor_x(void) {
     return regs.h.dl;
 }
 
+/*!
+ * @brief Returns the current cursor row via BIOS INT 10h, function 03h.
+ *
+ * @return Cursor row (0-based).
+ */
 int get_cursor_y(void) {
     union REGS regs;
     regs.h.ah = 0x03;
@@ -37,6 +85,10 @@ int get_cursor_y(void) {
     return regs.h.dh;
 }
 
+/*!
+ * @brief Hides the hardware cursor by setting scan lines 0x20-0x00
+ *        via BIOS INT 10h, function 01h.
+ */
 void hide_cursor(void) {
     union REGS regs;
     regs.h.ah = 0x01;
@@ -45,6 +97,10 @@ void hide_cursor(void) {
     int86(0x10, &regs, &regs);
 }
 
+/*!
+ * @brief Shows the hardware cursor with scan lines 0x06-0x07
+ *        via BIOS INT 10h, function 01h.
+ */
 void show_cursor(void) {
     union REGS regs;
     regs.h.ah = 0x01;
@@ -53,6 +109,16 @@ void show_cursor(void) {
     int86(0x10, &regs, &regs);
 }
 
+/*!
+ * @brief Writes one character with an attribute to VRAM.
+ *
+ * Coordinates outside the 80x25 screen are silently ignored.
+ *
+ * @param[in] x Column.
+ * @param[in] y Row.
+ * @param[in] c Character to write.
+ * @param[in] color Attribute byte (foreground/background color pair).
+ */
 void put_char_at(int x, int y, char c, int color) {
     int offset;
     
@@ -65,6 +131,16 @@ void put_char_at(int x, int y, char c, int color) {
     video_memory[offset].attribute = color;
 }
 
+/*!
+ * @brief Writes a null-terminated string starting at (x, y).
+ *
+ * Characters beyond the right screen edge are dropped.
+ *
+ * @param[in] x Starting column.
+ * @param[in] y Row.
+ * @param[in] str String to write.
+ * @param[in] color Attribute byte.
+ */
 void put_string_at(int x, int y, const char *str, int color) {
     int i;
     for (i = 0; str[i] != '\0' && (x + i) < SCREEN_WIDTH; i++) {
@@ -72,6 +148,12 @@ void put_string_at(int x, int y, const char *str, int color) {
     }
 }
 
+/*!
+ * @brief Copies the entire screen content into screen_buffer.
+ *
+ * Sets the screen_saved flag so restore_screen_state() can later
+ * bring the screen back to this state.
+ */
 void save_screen_state(void) {
     int i, j;
     for (i = 0; i < SCREEN_HEIGHT; i++) {
@@ -84,6 +166,12 @@ void save_screen_state(void) {
     screen_saved = 1;
 }
 
+/*!
+ * @brief Restores the screen from screen_buffer.
+ *
+ * Does nothing if save_screen_state() has not been called
+ * (screen_saved is 0).
+ */
 void restore_screen_state(void) {
     int i, j;
     if (!screen_saved) return;
@@ -98,6 +186,12 @@ void restore_screen_state(void) {
     screen_saved = 0;
 }
 
+/*!
+ * @brief Clears the screen by filling every cell with a space.
+ *
+ * Uses the standard Setup background color (blue background,
+ * light-gray foreground) and resets the cursor to (0, 0).
+ */
 void clear_screen_direct(void) {
     int i, j;
     for (i = 0; i < SCREEN_HEIGHT; i++) {

@@ -1,40 +1,99 @@
+/*!
+ * @file help.c
+ * @brief Context-sensitive help screens for the Setup user interface.
+ *
+ * Contains the static help content for the welcome, directory-selection,
+ * and configuration-confirmation screens. Displays help overlays on top
+ * of the current screen and restores the original content on exit.
+ */
+
 #include <stdio.h>
 #include <string.h>
 #include <conio.h>
 #include "ui.h"
 #include "help.h"
 #include "video.h"
+#include "setup_core.h"
 
+/*!
+ * @def MAX_HELP_SCREENS
+ * @brief Maximum number of help screens in a single help topic.
+ */
 #define MAX_HELP_SCREENS 6
-#define MAX_LINES 21  /* ”величено до 21 дл€ 6-го экрана */
-#define MAX_LENGTH 74  /* 80 - 4 (отступ) - 2 (запас) */
 
+/*!
+ * @def MAX_LINES
+ * @brief Maximum number of text lines on a single help screen.
+ */
+#define MAX_LINES 21
+
+/*!
+ * @def MAX_LENGTH
+ * @brief Maximum text length per help line (80 minus indent and margin).
+ */
+#define MAX_LENGTH 74
+
+/*!
+ * @brief Single line of a help screen.
+ *
+ * Holds the text content and the display attribute (foreground/background
+ * color pair) for one line.
+ */
 typedef struct {
-    char text[MAX_LENGTH];
-    unsigned char attribute;
+    char text[MAX_LENGTH];        /*!< Text content of the line */
+    unsigned char attribute;      /*!< Display attribute (color pair) */
 } HelpLine;
 
+/*!
+ * @brief One complete help screen.
+ *
+ * Contains an array of up to MAX_LINES lines and the actual line count.
+ */
 typedef struct {
-    int line_count;
-    HelpLine lines[MAX_LINES];
+    int line_count;                    /*!< Number of lines used on this screen */
+    HelpLine lines[MAX_LINES];         /*!< Array of help lines */
 } HelpScreen;
 
+/*!
+ * @brief Forward declaration of the welcome help screens array.
+ *
+ * Defined below with the full screen content.
+ */
 static const HelpScreen welcome_help_screens[MAX_HELP_SCREENS];
+
+/*! @brief Number of screens in the welcome help topic. */
 static const int welcome_screen_count = 6;
 
+/*!
+ * @brief Forward declaration of the directory-selection help screen.
+ *
+ * Defined below with the full screen content.
+ */
 static const HelpScreen directory_help_screen;
+
+/*!
+ * @brief Forward declaration of the configuration-confirmation help screen.
+ *
+ * Defined below with the full screen content.
+ */
 static const HelpScreen configuration_help_screen;
 
-/* »нициализаци€ welcome_help_screens */
+/*!
+ * @brief Welcome help screens (6 screens).
+ *
+ * Shown when the user presses F1 on the welcome screen.
+ * Topics: overview, setup program parts, system knowledge,
+ * setup keys, exiting setup, running setup after installation.
+ */
 static const HelpScreen welcome_help_screens[MAX_HELP_SCREENS] = {
-    /* Screen 1: Microsoft Windows Setup 3.0 */
+    /* Screen 1: osFree Janus Setup 3.0 */
     {
         13,
         {
-            {"Microsoft Windows Setup 3.0", (HELP_HEADER_BG << 4) | HELP_HEADER_FG},
+            {VENDOR_NAME " " PRODUCT_NAME " Setup " PRODUCT_VERSION, (HELP_HEADER_BG << 4) | HELP_HEADER_FG},
             {"", (HELP_BG << 4) | HELP_FG},
-            {"The Windows Setup program makes it easy for you to install", (HELP_BG << 4) | HELP_FG},
-            {"Windows on your computer. Setup determines what kind of", (HELP_BG << 4) | HELP_FG},
+            {"The " PRODUCT_NAME " Setup program makes it easy for you to install", (HELP_BG << 4) | HELP_FG},
+            {PRODUCT_NAME " on your computer. Setup determines what kind of", (HELP_BG << 4) | HELP_FG},
             {"computer system you are using and presents appropriate", (HELP_BG << 4) | HELP_FG},
             {"options for you to choose from during installation.", (HELP_BG << 4) | HELP_FG},
             {"", (HELP_BG << 4) | HELP_FG},
@@ -52,18 +111,18 @@ static const HelpScreen welcome_help_screens[MAX_HELP_SCREENS] = {
         {
             {"The Setup Program", (HELP_HEADER_BG << 4) | HELP_HEADER_FG},
             {"", (HELP_BG << 4) | HELP_FG},
-            {"The Setup program has two parts: a DOS portion and a Windows", (HELP_BG << 4) | HELP_FG},
+            {"The Setup program has two parts: a DOS portion and a " PRODUCT_NAME, (HELP_BG << 4) | HELP_FG},
             {"portion. Right now, you are in the DOS portion of Setup.", (HELP_BG << 4) | HELP_FG},
             {"While in DOS, Setup accomplishes three things:", (HELP_BG << 4) | HELP_FG},
             {"", (HELP_BG << 4) | HELP_FG},
             {"* It identifies the type of computer, display, mouse, keyboard,", (HELP_BG << 4) | HELP_FG},
             {"  keyboard layout, language, and network you have.", (HELP_BG << 4) | HELP_FG},
-            {"* It confirms the directory where you will store the Windows files.", (HELP_BG << 4) | HELP_FG},
-            {"* It copies essential files to your hard disk so it can start Windows.", (HELP_BG << 4) | HELP_FG},
+            {"* It confirms the directory where you will store the " PRODUCT_NAME " files.", (HELP_BG << 4) | HELP_FG},
+            {"* It copies essential files to your hard disk so it can start " PRODUCT_NAME ".", (HELP_BG << 4) | HELP_FG},
             {"", (HELP_BG << 4) | HELP_FG},
             {"Setup gives you a chance to verify this information and change", (HELP_BG << 4) | HELP_FG},
             {"specific settings before showing the next screen. After", (HELP_BG << 4) | HELP_FG},
-            {"completing the DOS portion, Setup starts Windows so that it", (HELP_BG << 4) | HELP_FG},
+            {"completing the DOS portion, Setup starts " PRODUCT_NAME " so that it", (HELP_BG << 4) | HELP_FG},
             {"can install additional options and complete the installation.", (HELP_BG << 4) | HELP_FG}
         }
     },
@@ -118,52 +177,57 @@ static const HelpScreen welcome_help_screens[MAX_HELP_SCREENS] = {
         {
             {"Exiting Setup", (HELP_HEADER_BG << 4) | HELP_HEADER_FG},
             {"", (HELP_BG << 4) | HELP_FG},
-            {"To set up Windows properly, you should complete both the DOS", (HELP_BG << 4) | HELP_FG},
-            {"and Windows portions of the Setup program. Although it is not", (HELP_BG << 4) | HELP_FG},
+            {"To set up " PRODUCT_NAME " properly, you should complete both the DOS", (HELP_BG << 4) | HELP_FG},
+            {"and " PRODUCT_NAME " portions of the Setup program. Although it is not", (HELP_BG << 4) | HELP_FG},
             {"recommended, you can exit Setup at any time by pressing F3.", (HELP_BG << 4) | HELP_FG},
             {"Please keep in mind, however, that if you do exit Setup", (HELP_BG << 4) | HELP_FG},
-            {"early, Windows will not be installed properly. You will have", (HELP_BG << 4) | HELP_FG},
-            {"to run Setup again to install Windows on your computer.", (HELP_BG << 4) | HELP_FG}
+            {"early, " PRODUCT_NAME " will not be installed properly. You will have", (HELP_BG << 4) | HELP_FG},
+            {"to run Setup again to install " PRODUCT_NAME " on your computer.", (HELP_BG << 4) | HELP_FG}
         }
     },
-    /* Screen 6: Running Setup after Installing Windows */
+    /* Screen 6: Running Setup after Installing Janus */
     {
         21,
         {
-            {"Running Setup after Installing Windows", (HELP_HEADER_BG << 4) | HELP_HEADER_FG},
+            {"Running Setup after Installing " PRODUCT_NAME, (HELP_HEADER_BG << 4) | HELP_HEADER_FG},
             {"", (HELP_BG << 4) | HELP_FG},
-            {"After installing Windows the first time, you can run Setup", (HELP_BG << 4) | HELP_FG},
+            {"After installing " PRODUCT_NAME " the first time, you can run Setup", (HELP_BG << 4) | HELP_FG},
             {"again whenever you want to change any of the settings you", (HELP_BG << 4) | HELP_FG},
             {"made during your first installation. For example, you might", (HELP_BG << 4) | HELP_FG},
-            {"want to tell Windows that you are using a different display,", (HELP_BG << 4) | HELP_FG},
+            {"want to tell " PRODUCT_NAME " that you are using a different display,", (HELP_BG << 4) | HELP_FG},
             {"mouse, or keyboard. Or you may have added memory to your", (HELP_BG << 4) | HELP_FG},
-            {"computer and want Windows to start using that memory.", (HELP_BG << 4) | HELP_FG},
+            {"computer and want " PRODUCT_NAME " to start using that memory.", (HELP_BG << 4) | HELP_FG},
             {"", (HELP_BG << 4) | HELP_FG},
-            {"To run Setup after installing Windows, open the Main group", (HELP_BG << 4) | HELP_FG},
+            {"To run Setup after installing " PRODUCT_NAME ", open the Main group", (HELP_BG << 4) | HELP_FG},
             {"in Program Manager. Then select the Setup icon and choose", (HELP_BG << 4) | HELP_FG},
             {"the Run command from the File menu. Or, type Setup at the", (HELP_BG << 4) | HELP_FG},
             {"DOS prompt and press ENTER to run Setup directly from DOS.", (HELP_BG << 4) | HELP_FG},
             {"", (HELP_BG << 4) | HELP_FG},
-            {"If, for some reason, changes to your files leaves Windows", (HELP_BG << 4) | HELP_FG},
-            {"inoperable, you may have to reinstall Windows. To do that,", (HELP_BG << 4) | HELP_FG},
-            {"exit Windows, delete the Windows directories and files.", (HELP_BG << 4) | HELP_FG},
+            {"If, for some reason, changes to your files leaves " PRODUCT_NAME, (HELP_BG << 4) | HELP_FG},
+            {"inoperable, you may have to reinstall " PRODUCT_NAME ". To do that,", (HELP_BG << 4) | HELP_FG},
+            {"exit " PRODUCT_NAME ", delete the " PRODUCT_NAME " directories and files.", (HELP_BG << 4) | HELP_FG},
             {"Then run Setup from the DOS prompt.", (HELP_BG << 4) | HELP_FG},
             {"", (HELP_BG << 4) | HELP_FG},
-            {"For more information about using Setup to maintain Windows,", (HELP_BG << 4) | HELP_FG},
-            {"see Appendix A in the Windows User's Guide.", (HELP_BG << 4) | HELP_FG}
+            {"For more information about using Setup to maintain " PRODUCT_NAME ",", (HELP_BG << 4) | HELP_FG},
+            {"see Appendix A in the " PRODUCT_NAME " User's Guide.", (HELP_BG << 4) | HELP_FG}
         }
     }
 };
 
-/* »нициализаци€ directory_help_screen */
+/*!
+ * @brief Directory-selection help screen.
+ *
+ * Shown when the user presses F1 on the directory-selection screen.
+ * Explains the directory edit box and pathname rules.
+ */
 static const HelpScreen directory_help_screen = {
     13,
     {
-        {"Setup needs to know where to put the Windows files it is about", (HELP_BG << 4) | HELP_FG},
+        {"Setup needs to know where to put the " PRODUCT_NAME " files it is about", (HELP_BG << 4) | HELP_FG},
         {"to copy to your hard disk. The \"C:\\WINDOWS\" in the edit box", (HELP_BG << 4) | HELP_FG},
-        {"means that Setup will put Windows on the C drive of your hard", (HELP_BG << 4) | HELP_FG},
-        {"disk in its own directory called \"Windows.\" The drive letter", (HELP_BG << 4) | HELP_FG},
-        {"and directory name together create a \"pathname\" that Windows", (HELP_BG << 4) | HELP_FG},
+        {"means that Setup will put " PRODUCT_NAME " on the C drive of your hard", (HELP_BG << 4) | HELP_FG},
+        {"disk in its own directory called \"WINDOWS\". The drive letter", (HELP_BG << 4) | HELP_FG},
+        {"and directory name together create a \"pathname\" that " PRODUCT_NAME, (HELP_BG << 4) | HELP_FG},
         {"will later use to find system files and programs.", (HELP_BG << 4) | HELP_FG},
         {"", (HELP_BG << 4) | HELP_FG},
         {"You can accept the directory name Setup suggests or type in", (HELP_BG << 4) | HELP_FG},
@@ -175,12 +239,17 @@ static const HelpScreen directory_help_screen = {
     }
 };
 
-/* »нициализаци€ configuration_help_screen */
+/*!
+ * @brief Configuration-confirmation help screen.
+ *
+ * Shown when the user presses F1 on the configuration-confirmation screen.
+ * Explains how to verify and change detected hardware settings.
+ */
 static const HelpScreen configuration_help_screen = {
     20,
     {
         {"It is important that the system information presented on this", (HELP_BG << 4) | HELP_FG},
-        {"Setup screen be accurate so that Setup can install Windows", (HELP_BG << 4) | HELP_FG},
+        {"Setup screen be accurate so that Setup can install " PRODUCT_NAME, (HELP_BG << 4) | HELP_FG},
         {"correctly on your computer. Setup has done its best to", (HELP_BG << 4) | HELP_FG},
         {"determine the appropriate settings for you. And in most", (HELP_BG << 4) | HELP_FG},
         {"cases, these settings are correct and should not be changed.", (HELP_BG << 4) | HELP_FG},
@@ -202,6 +271,19 @@ static const HelpScreen configuration_help_screen = {
     }
 };
 
+/*!
+ * @brief Displays context-sensitive help screens for a given topic.
+ *
+ * Saves the current screen state, draws the appropriate help screens,
+ * and waits for user navigation. For multi-screen topics (welcome),
+ * ENTER advances to the next screen and Backspace returns to the
+ * previous one. ESC exits help and restores the original screen.
+ *
+ * @param[in] topic Help topic identifier. Recognized values:
+ *                  - "directory"     Ч directory-selection help (1 screen)
+ *                  - "configuration" Ч configuration-confirmation help (1 screen)
+ *                  - any other       Ч welcome help (6 screens)
+ */
 void display_help_screens(const char* topic)
 {
     int current_screen = 0;

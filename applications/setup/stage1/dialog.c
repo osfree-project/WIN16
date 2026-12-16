@@ -1,3 +1,13 @@
+/*!
+ * @file dialog.c
+ * @brief Modal dialog boxes for the Setup user interface.
+ *
+ * Implements the Yes/No, informational message, file-error, error,
+ * and exit-confirmation dialogs. Each dialog saves the underlying
+ * screen area, draws a centered box, waits for user input, and
+ * restores the screen before returning.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -5,10 +15,22 @@
 #include <conio.h>
 #include <dos.h>
 #include <malloc.h>
+#include "setup_core.h"
+#include "help.h"
 #include "dialog.h"
 #include "ui.h"
 #include "video.h"
 
+/*!
+ * @brief Displays a Yes/No question dialog.
+ *
+ * Saves the screen area, shows a two-item menu ("Yes", "No"), and
+ * restores the screen after the choice. Pressing F3 terminates the
+ * program via exit(0).
+ *
+ * @param[in] question Question text shown in the dialog.
+ * @return 1 if "Yes" was selected, 0 if "No" was selected.
+ */
 int display_yesno(const char *question) {
     char *items[] = {"Yes", "No"};
     int result;
@@ -35,6 +57,16 @@ int display_yesno(const char *question) {
     return (result == 0);
 }
 
+/*!
+ * @brief Displays a centered informational message box with an OK button.
+ *
+ * Saves the screen area, draws the message, and waits for ENTER or
+ * ESC to dismiss. F1 shows the "message" help topic. The screen is
+ * restored before returning.
+ *
+ * @param[in] message Message text. The box width is derived from the
+ *                    message length and clamped to 20..76 columns.
+ */
 void display_message(const char *message) {
     int width;
     int height;
@@ -85,6 +117,15 @@ void display_message(const char *message) {
     }
 }
 
+/*!
+ * @brief Displays a "File not found" dialog with Retry/Cancel options.
+ *
+ * @param[in] filename Name of the missing file.
+ * @return 1 to retry the operation, 0 to cancel it.
+ *
+ * F1 shows the "file_error" help topic; F3 opens the exit-confirmation
+ * dialog and cancels the operation when confirmed.
+ */
 int display_file_error(const char* filename) {
     char message[256];
     int width = 60;
@@ -148,6 +189,18 @@ int display_file_error(const char* filename) {
     return result;
 }
 
+/*!
+ * @brief Displays a three-line error dialog.
+ *
+ * Draws a red-on-white double-bordered box with the three message lines
+ * and waits for F3 to dismiss. The screen area is saved and restored.
+ *
+ * @param[in] line1 First message line.
+ * @param[in] line2 Second message line.
+ * @param[in] line3 Third message line.
+ * @return Always 1.
+ * @retval 1 Dialog was displayed and dismissed with F3.
+ */
 int display_error_dialog(const char* line1, const char* line2, const char* line3) {
     int i, j;
     int dlg_width = 50;
@@ -226,6 +279,14 @@ int display_error_dialog(const char* line1, const char* line2, const char* line3
     return 1;
 }
 
+/*!
+ * @brief Displays the "exit Setup" confirmation dialog.
+ *
+ * Warns that exiting now requires re-running Setup. ENTER continues
+ * Setup, F3 confirms the exit.
+ *
+ * @return 0 to continue Setup, 1 to exit.
+ */
 int display_exit_confirmation(void) {
     int i, j;
     int dlg_width = 60;
@@ -267,9 +328,9 @@ int display_exit_confirmation(void) {
     }
     
     /* Текст сообщения  */
-    put_string_at(dlg_x + 2, dlg_y + 1, "Windows is not installed properly on your", (LIGHTGRAY << 4) | RED);
+    put_string_at(dlg_x + 2, dlg_y + 1, PRODUCT_NAME " is not installed properly on your", (LIGHTGRAY << 4) | RED);
     put_string_at(dlg_x + 2, dlg_y + 2, "system. If you exit Setup now, you will have", (LIGHTGRAY << 4) | RED);
-    put_string_at(dlg_x + 2, dlg_y + 3, "to run Setup again to install Windows.", (LIGHTGRAY << 4) | RED);
+    put_string_at(dlg_x + 2, dlg_y + 3, "to run Setup again to install " PRODUCT_NAME ".", (LIGHTGRAY << 4) | RED);
     
     /* ОДИНАРНАЯ горизонтальная линия для разделения F3=Exit */
     line_y = dlg_y + dlg_height - 3;

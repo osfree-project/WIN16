@@ -1,3 +1,12 @@
+/*!
+ * @file setup_core.c
+ * @brief Core Stage 1 setup orchestration and configuration services.
+ *
+ * Implements global configuration initialization, AUTOEXEC.BAT and
+ * CONFIG.SYS updates, setup-mode and disk-space checks, initial INI-file
+ * creation, machine selection, and placeholders for file copying and
+ * network selection.
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,9 +30,32 @@
 #include "section_list.h"
 #include "machine_list.h"  /* Use machine_list directly */
 
+/*!
+ * @brief Global setup configuration shared by all Stage 1 modules.
+ *
+ * Holds installation directories, source path, log file, CPU type,
+ * setup mode, INF filename, selected network, command-line flags, and
+ * machine selection. Initialized by setup_config_init().
+ */
 SetupConfig g_config;
 
-/* FIXED: Helper function to parse a single line from raw section data */
+/*!
+ * @brief Parses one raw INF section line into key, value, and condition.
+ *
+ * Supports "key=value", "key,value,condition", and bare-key lines.
+ * The input line is copied into a local buffer; leading and trailing
+ * whitespace is trimmed, and surrounding double quotes are removed from
+ * values. Empty lines and comment lines starting with ';' produce NULL
+ * outputs.
+ *
+ * @param[in] line Raw line to parse.
+ * @param[out] key Parsed key pointer, or NULL for empty/comment lines.
+ * @param[out] value Parsed value pointer, or NULL for empty/comment lines.
+ * @param[out] condition Parsed condition pointer, or NULL when absent.
+ *
+ * @warning The returned pointers refer to a local automatic buffer and
+ *          are not valid after this function returns.
+ */
 static void parse_section_line(const char* line, char** key, char** value, char** condition)
 {
     char line_copy[256];
@@ -138,6 +170,13 @@ static void parse_section_line(const char* line, char** key, char** value, char*
     }
 }
 
+/*!
+ * @brief Initializes the global configuration with default values.
+ *
+ * Sets default Windows, SYSTEM, and TEMP directories, log file, CPU
+ * type, setup mode, network selection, command-line flags, and machine
+ * selection state.
+ */
 void setup_config_init() {
     strcpy(g_config.windowsDir, "C:\\WINDOWS");
     strcpy(g_config.systemDir, "C:\\WINDOWS\\SYSTEM");
@@ -163,6 +202,20 @@ void setup_config_init() {
     g_config.machine_name[0] = '\0';
 }
 
+/*!
+ * @brief Copies a file with upgrade-mode version checking.
+ *
+ * In new-installation mode (@p setupMode == 0), copies unconditionally.
+ * In upgrade mode, copies when the destination does not exist or when
+ * the source is newer than the destination.
+ *
+ * @param[in] source Source file path.
+ * @param[in] dest Destination file path.
+ * @param[in] setupMode Setup mode: 0 for new installation, non-zero for upgrade.
+ * @return Copy result.
+ * @retval 1 File was copied successfully or intentionally skipped.
+ * @retval 0 Copy failed.
+ */
 int copy_file_with_version_check(const char *source, const char *dest, int setupMode) {
     /* If it's a new installation, always copy */
     if (setupMode == 0) {
@@ -185,6 +238,12 @@ int copy_file_with_version_check(const char *source, const char *dest, int setup
     }
 }
 
+/*!
+ * @brief Appends required environment-variable updates to AUTOEXEC.BAT.
+ *
+ * Searches C:, A:, and B: for AUTOEXEC.BAT. Adds PATH, TEMP, and WINDIR
+ * entries only when equivalent text is not already present.
+ */
 void update_autoexec_bat() {
     FILE *autoexec;
     char autoexec_path[80];
@@ -244,6 +303,12 @@ void update_autoexec_bat() {
     }
 }
 
+/*!
+ * @brief Appends required system directives to CONFIG.SYS.
+ *
+ * Searches C:, A:, and B: for CONFIG.SYS. Adds FILES=30, BUFFERS=20,
+ * and STACKS=9,256 only when corresponding lines are not already present.
+ */
 void update_config_sys(void) {
     FILE *config;
     char config_path[80];
@@ -303,6 +368,12 @@ void update_config_sys(void) {
     }
 }
 
+/*!
+ * @brief Creates the Windows and SYSTEM installation directories.
+ *
+ * The TEMP directory is intentionally not created here; it is created
+ * when needed.
+ */
 void setup_directories() {
     log_message("Creating directories: %s, %s", g_config.windowsDir, g_config.systemDir);
     create_directory(g_config.windowsDir);
@@ -310,6 +381,12 @@ void setup_directories() {
     /* Don't create TEMP directory here - it will be created when needed */
 }
 
+/*!
+ * @brief Detects whether Setup is performing a new installation or upgrade.
+ *
+ * If the Windows directory contains WIN.COM or WIN.INI, sets setupMode
+ * to upgrade; otherwise sets it to new installation.
+ */
 void detect_setup_mode() {
     char win_com_path[80];
     char win_ini_path[80];
@@ -333,15 +410,25 @@ void detect_setup_mode() {
             return;
         }
         
-        /* Directory exists but no Windows files found */
+        /* Directory exists but no Janus files found */
         g_config.setupMode = 0; /* New installation */
-        log_message("Setup mode: New installation (Windows directory exists but no Windows files found)");
+        log_message("Setup mode: New installation (Janus directory exists but no Janus files found)");
     } else {
         g_config.setupMode = 0; /* New installation */
-        log_message("Setup mode: New installation (Windows directory doesn't exist)");
+        log_message("Setup mode: New installation (Janus directory doesn't exist)");
     }
 }
 
+/*!
+ * @brief Verifies that the target drive has sufficient free space.
+ *
+ * For new installations, reads the required space from the [data]
+ * section using the CPU-specific neededspace key. For upgrades, uses
+ * built-in defaults. Terminates the program with exit(1) when there is
+ * not enough space.
+ *
+ * @note Does not return when the disk-space requirement is not met.
+ */
 void check_disk_space() {
     long requiredSpace = 0;
     long freeSpace = get_free_disk_space(g_config.windowsDir);
@@ -409,6 +496,12 @@ void check_disk_space() {
     }
 }
 
+/*!
+ * @brief Creates initial WIN.INI and SYSTEM.INI files for a new installation.
+ *
+ * Skipped in upgrade mode. SYSTEM.INI driver and font entries are chosen
+ * from the detected CPU type.
+ */
 void setup_configuration() {
     char wininiPath[80];
     char systeminiPath[80];
@@ -482,6 +575,18 @@ void setup_configuration() {
     }
 }
 
+/*!
+ * @brief Checks whether an INF section contains at least one key=value line.
+ *
+ * Rewinds the file and scans for the requested section. Used to determine
+ * whether a file-copy section has content.
+ *
+ * @param[in] file Open file handle; it is rewound by this function.
+ * @param[in] section_name Section name without brackets.
+ * @return Presence of copyable entries.
+ * @retval 1 At least one key=value line exists in the section.
+ * @retval 0 Section is absent or contains no key=value lines.
+ */
 int find_file_copy_section(FILE* file, const char* section_name) {
     char line[512];
     char current_section[100] = "";
@@ -520,6 +625,13 @@ int find_file_copy_section(FILE* file, const char* section_name) {
     return 0;
 }
 
+/*!
+ * @brief Selects the network configuration.
+ *
+ * Currently a stub: always selects "nonet" and marks the network as not
+ * installed. A full implementation should display a menu built from the
+ * [network] section.
+ */
 void select_network() {
     /* For now, default to nonet */
     /* In full implementation, this would show a network selection dialog */
@@ -528,6 +640,18 @@ void select_network() {
     log_message("Network selected: %s", g_config.selected_network);
 }
 
+/*!
+ * @brief Splits a mutable comma-separated INF line into key, value, and condition.
+ *
+ * Replaces commas with null terminators and trims whitespace from all
+ * fields. When no comma is present, @p value is set to @p key. The input
+ * string is modified in place.
+ *
+ * @param[in,out] line Line to split; modified in place.
+ * @param[out] key Pointer to the key field.
+ * @param[out] value Pointer to the value field.
+ * @param[out] condition Pointer to the condition field, or NULL when absent.
+ */
 void parse_line_with_condition(char *line, char **key, char **value, char **condition) {
     char *first_comma = strchr(line, ',');
     char *second_comma = NULL;
@@ -575,7 +699,17 @@ void parse_line_with_condition(char *line, char **key, char **value, char **cond
     }
 }
 
-/* FIXED: Use machine_list directly with proper bounds checking */
+/*!
+ * @brief Copies machine-specific system driver files for the selected machine.
+ *
+ * Uses the selected machine index to obtain the machine entry from the
+ * machine list, resolves the system driver file via the [system] section,
+ * removes disk prefixes, and copies the file from the source path to the
+ * SYSTEM directory.
+ *
+ * @param[in] config Setup configuration containing selected_machine,
+ *                   sourcePath, systemDir, and setupMode.
+ */
 void copy_machine_files(const SetupConfig* config) {
     MachineEntry* machine_entry;
     char source_path[80], dest_path[80];
@@ -645,7 +779,16 @@ void copy_machine_files(const SetupConfig* config) {
     log_message("Machine-specific file copy completed for: %s", config->machine_name);
 }
 
-/* FIXED: Use machine_list directly */
+/*!
+ * @brief Displays the machine-type selection menu and records the choice.
+ *
+ * Parses the [machine] section, builds menu items from valid lines,
+ * displays the menu, and stores the selected index and machine name in
+ * @p config. Falls back to the default MS-DOS or PC-DOS machine when
+ * the section is missing or no valid entries are found.
+ *
+ * @param[in,out] config Setup configuration to update.
+ */
 void select_machine_type(SetupConfig* config) {
     char far * far *lines;
     int line_count;
@@ -773,7 +916,16 @@ void select_machine_type(SetupConfig* config) {
     }
 }
 
-/* FIXED: Updated to use new file list system */
+/*!
+ * @brief Executes the file-copy phase using the file-list system.
+ *
+ * Currently a stub. A full implementation should iterate the file list,
+ * prompt for disks, expand compressed files, and copy files to target
+ * directories.
+ *
+ * @return Stub success status.
+ * @retval 1 Always returned by the current stub.
+ */
 int copy_files() {
     log_message("copy_files: Starting file copy using new file list system");
     

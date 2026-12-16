@@ -3,6 +3,7 @@
 
 #include "file_utils.h"
 
+#define VENDOR_NAME "osFree"
 #define PRODUCT_NAME "Janus"
 #define PRODUCT_VERSION "3.0"
 

@@ -274,21 +274,6 @@ void free_resources(void) {
     network_list_free();
 }
 
-
-/*! @brief Private-profile compatibility wrapper: get_string_default on the
- *  already-loaded INF. The `filename` argument is accepted for API
- *  compatibility and ignored — no file is read here.
- *  @param [in] section INF section name. Not modified.
- *  @param [in] key Key to match. Not modified.
- *  @param [in] default_val Fallback copied on miss. Not modified.
- *  @param [in] filename Ignored (values come from the loaded INF only).
- *  @return malloc'd copy of value or default; NULL when both absent.
- */
-//char* get_private_profile_string(const char* section, const char* key, 
-//                                const char* default_val, const char* filename) {
-//    return get_string_default(section, key, default_val);
-//}
-
 /*! @brief Private-profile integer wrapper: get_int semantics over the
  *  loaded INF (filename argument ignored, same as get_private_profile_string).
  *  @param [in] section INF section name. Not modified.

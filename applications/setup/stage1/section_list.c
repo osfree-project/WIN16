@@ -1,3 +1,11 @@
+/*!
+ * @file section_list.c
+ * @brief In-memory storage for SETUP.INF sections and their raw lines.
+ *
+ * Loads the entire INF file into a linked list of sections. Each section
+ * holds its raw lines as far pointers. Provides lookup, addition, and
+ * removal operations used by the INF parser and resource access layer.
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,6 +15,10 @@
 #include "section_list.h"
 #include "setup_core.h"
 
+/*!
+ * @def MAX_SECTION_LENGTH
+ * @brief Maximum length of a section name in the INF file.
+ */
 #define MAX_SECTION_LENGTH 50
 
 typedef struct InfSection {
@@ -18,6 +30,11 @@ typedef struct InfSection {
 } InfSection;
 
 static InfSection far *section_list_head = NULL;
+
+/*!
+ * @def MAX_SAFE_ITERATIONS
+ * @brief Guard limit for linked-list traversal to prevent infinite loops.
+ */
 #define MAX_SAFE_ITERATIONS 10000
 
 static InfSection far *inf_section_create(const char far *name) {

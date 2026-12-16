@@ -1,3 +1,12 @@
+/*!
+ * @file screens.c
+ * @brief Full-screen UI panels for the Setup flow.
+ *
+ * Implements the loading, welcome, setup-type, directory-selection,
+ * configuration-confirmation, and completion screens. Each screen
+ * draws its content, waits for user input, and handles F1 (help)
+ * and F3 (exit) keys.
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,7 +20,12 @@
 #include "help.h"
 #include "dialog.h"
 
-
+/*!
+ * @brief Displays the "Reading SETUP.INF..." loading screen.
+ *
+ * Clears the screen, draws the standard header, and shows a single
+ * status message in the footer. No user interaction is required.
+ */
 void setup_loading_screen(void) {
     int i;
     clear_screen_direct();
@@ -24,6 +38,13 @@ void setup_loading_screen(void) {
     put_string_at(2, SCREEN_HEIGHT - 1, "Reading SETUP.INF...", (HEADER_BG << 4) | HEADER_FG);
 }
 
+/*!
+ * @brief Displays the Setup welcome screen and waits for the user.
+ *
+ * Shows the introductory text and waits for ENTER to proceed,
+ * F1 for help, F3/ESC for exit confirmation. Loops until the user
+ * chooses to continue.
+ */
 void setup_welcome(void) {
     int key;
     int done = 0;
@@ -66,10 +87,26 @@ void setup_welcome(void) {
     }
 }
 
+/*!
+ * @brief Displays the setup type selection menu (Express/Custom/Minimum).
+ *
+ * @return Setup type identifier: 0 for Express, 1 for Custom, 2 for Minimum.
+ *
+ * @note Currently a stub that always returns 1 (Custom).
+ */
 int setup_type_menu(void) {
     return 1;
 }
 
+/*!
+ * @brief Displays the directory-selection screen with an editable input box.
+ *
+ * Shows the recommended installation directory and allows the user to
+ * modify it character by character. ENTER confirms the entry.
+ *
+ * @param[out] directory Buffer to receive the confirmed directory path.
+ *                       Must be at least 80 bytes.
+ */
 void setup_directory_menu(char *directory) {
     char input[80];
     char* default_dir = "C:\\WINDOWS";
@@ -148,6 +185,16 @@ void setup_directory_menu(char *directory) {
     hide_cursor();
 }
 
+/*!
+ * @brief Displays the configuration summary and waits for confirmation.
+ *
+ * Shows the installation directory and setup type, then waits for
+ * ENTER to continue. F1 shows help, F3/ESC opens exit confirmation.
+ * Redraws the screen after returning from help or yes/no dialogs.
+ *
+ * @param[in] windows_dir Confirmed installation directory path.
+ * @param[in] setup_type  Setup type label ("Express", "Custom", "Minimum").
+ */
 void display_configuration_confirmation(const char* windows_dir, const char* setup_type) {
     int key;
     int done = 0;
@@ -221,6 +268,12 @@ void display_configuration_confirmation(const char* windows_dir, const char* set
     }
 }
 
+/*!
+ * @brief Displays the "Setup is complete" screen and waits for ENTER.
+ *
+ * Instructs the user to remove disks and press ENTER to start
+ * Janus. F1 shows help, F3/ESC opens exit confirmation.
+ */
 void display_completion_screen(void) {
     int i;
     clear_screen();

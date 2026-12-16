@@ -1,3 +1,11 @@
+/*!
+ * @file file_utils.c
+ * @brief File-system utility functions for the Setup program.
+ *
+ * Provides file existence and size checks, free-disk-space queries,
+ * recursive directory creation, file copying with upgrade-mode version
+ * awareness, and LZ-compressed file detection/expansion.
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +19,18 @@
 #include "file_utils.h"
 #include "log.h"
 
+/*!
+ * @brief Checks whether the source file is newer than the destination.
+ *
+ * Compares modification times via stat(). Returns 1 when the source is
+ * newer, when the destination does not exist, or when the source cannot
+ * be stat'ed.
+ *
+ * @param[in] source Path of the source file.
+ * @param[in] dest   Path of the destination file.
+ * @return 1 if the source should be copied over the destination,
+ *         0 if the destination is newer or of the same age.
+ */
 int is_source_file_newer(const char *source, const char *dest) {
     struct stat source_stat, dest_stat;
     
@@ -30,6 +50,14 @@ int is_source_file_newer(const char *source, const char *dest) {
     return 0; /* Source is older or same */
 }
 
+/*!
+ * @brief Checks whether a file exists and is openable for reading.
+ *
+ * Attempts to open the file in binary read mode and closes it immediately.
+ *
+ * @param[in] filename Path of the file to check.
+ * @return 1 if the file exists, 0 otherwise.
+ */
 int file_exists(const char *filename) {
     FILE *file = fopen(filename, "rb");
     if (file) {
@@ -39,6 +67,12 @@ int file_exists(const char *filename) {
     return 0;
 }
 
+/*!
+ * @brief Returns the size of a file in bytes.
+ *
+ * @param[in] filename Path of the file.
+ * @return File size in bytes, or -1 if the file cannot be stat'ed.
+ */
 long file_size(const char *filename) {
     struct stat st;
     if (stat(filename, &st) == 0) {
@@ -47,6 +81,15 @@ long file_size(const char *filename) {
     return -1;
 }
 
+/*!
+ * @brief Returns the free disk space on the drive containing the given path.
+ *
+ * Uses _dos_getdiskfree() with the drive letter extracted from the path.
+ *
+ * @param[in] path Path whose drive is queried. Must be at least two
+ *                 characters (drive letter + colon).
+ * @return Free space in bytes, or -1 on error.
+ */
 long get_free_disk_space(const char *path) {
     struct diskfree_t df;
     unsigned drive;
@@ -61,6 +104,14 @@ long get_free_disk_space(const char *path) {
     return -1;
 }
 
+/*!
+ * @brief Creates a directory, including all intermediate components.
+ *
+ * Walks the path character by character and calls mkdir() at each
+ * backslash or slash boundary, creating parent directories as needed.
+ *
+ * @param[in] path Directory path to create. Ignored when NULL or empty.
+ */
 void create_directory(const char *path) {
     char tmp[MAX_PATH];
     char *p;
@@ -85,6 +136,16 @@ void create_directory(const char *path) {
     mkdir(tmp);
 }
 
+/*!
+ * @brief Copies a file from source to destination.
+ *
+ * Creates the destination directory tree if needed. Reads and writes
+ * in 2048-byte chunks. Logs progress and errors via log_message().
+ *
+ * @param[in] source Path of the source file.
+ * @param[in] dest   Path of the destination file.
+ * @return 1 on success, 0 if either file cannot be opened or a write fails.
+ */
 int copy_file(const char *source, const char *dest) {
     FILE *src, *dst;
     char buffer[2048];
@@ -132,6 +193,15 @@ int copy_file(const char *source, const char *dest) {
     return 1;
 }
 
+/*!
+ * @brief Checks whether a file is LZ-compressed (SZDD format).
+ *
+ * Reads the first four bytes and compares them against the compression
+ * signature 'S', 'Z', 'D', 0x88.
+ *
+ * @param[in] filename Path of the file to check.
+ * @return 1 if the file carries the compression signature, 0 otherwise.
+ */
 int is_compressed_file(const char *filename) {
     FILE *file;
     unsigned char sig[4];
@@ -150,6 +220,17 @@ int is_compressed_file(const char *filename) {
     return (sig[0] == 'S' && sig[1] == 'Z' && sig[2] == 'D' && sig[3] == 0x88);
 }
 
+/*!
+ * @brief Expands a compressed file, or copies it when not compressed.
+ *
+ * If the source is not compressed, delegates to copy_file(). Otherwise
+ * invokes the external "expand" command via system(). On command
+ * failure, falls back to a plain copy.
+ *
+ * @param[in] source Path of the (possibly compressed) source file.
+ * @param[in] dest   Path of the destination file.
+ * @return 1 on success, 0 on failure.
+ */
 int expand_file(const char *source, const char *dest) {
     char cmd[512];
     int result;
