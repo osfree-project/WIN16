@@ -21,8 +21,7 @@
 #include "dialog.h"
 #include "screens.h"
 #include "section_list.h"
-//#include "inf_parser.h"
-#include "setupinf.h"
+#include "inf_parser.h"
 
 /*!
  * @brief Launches Stage 2 of the setup process (Janus environment).
@@ -232,6 +231,7 @@ int main(int argc, char *argv[])
         strcpy(g_config.inf_filename, "SETUP.INF");
     }
     load_inf_file();
+    g_hInf = InfOpen(g_config.inf_filename);
 
     /* Pre-parse SETUP.INF according config */
     preparse_inf_file();

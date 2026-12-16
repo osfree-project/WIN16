@@ -39,6 +39,8 @@
  */
 SetupConfig g_config;
 
+HINF g_hInf = NULL;
+
 /*!
  * @brief Parses one raw INF section line into key, value, and condition.
  *

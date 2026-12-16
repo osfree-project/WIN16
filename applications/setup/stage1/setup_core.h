@@ -2,6 +2,7 @@
 #define SETUP_CORE_H
 
 #include "file_utils.h"
+#include "setupinf.h"
 
 #define VENDOR_NAME "osFree"
 #define PRODUCT_NAME "Janus"
@@ -34,6 +35,8 @@ typedef struct {
 } SetupConfig;
 
 extern SetupConfig g_config;
+
+extern HINF g_hInf;
 
 /* Initialize configuration with default values */
 void setup_config_init();
