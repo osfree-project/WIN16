@@ -31,7 +31,11 @@
   #define INF_FILE_OPEN(n)    fopen((n), "rt")
   #define INF_FILE_CLOSE(h)   fclose(h)
   #define HFILE_ERROR NULL
+
+  #define FALSE 0
+  #define TRUE 1
 #endif
+
 
 typedef LPSTR INF_LINE;
 typedef INF_LINE FAR * LPINF_LINE;
