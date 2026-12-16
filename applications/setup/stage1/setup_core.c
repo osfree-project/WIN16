@@ -792,59 +792,74 @@ void copy_machine_files(const SetupConfig* config) {
  * @param[in,out] config Setup configuration to update.
  */
 void select_machine_type(SetupConfig* config) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
     int line_count;
     int i;
+    int j;
     char** menu_items;
     int item_count;
     int choice;
-    char *line_key;
-    char *line_value;
-    char *line_condition;
     char line_copy[256];
+    LPCSTR far_line;
+    char *k;
+    char *p;
+    char *tail;
     int menu_index;
-    
+    MachineEntry* machine_entry;
+    unsigned int len;
+
     log_message("Selecting machine type");
-    
-    /* Use inf_section_find directly */
-    if (!inf_section_find("machine", &lines, &line_count) || line_count == 0) {
+
+    hSection = InfFindSection(g_hInf, (LPCSTR)"machine");
+    if (!hSection) {
         log_message("No machine section found, using default");
         config->selected_machine = 0;
         strcpy(config->machine_name, "MS-DOS or PC-DOS System");
         return;
     }
-    
-    /* Count valid machine entries by parsing raw lines */
+    line_count = InfGetLineCount(hSection);
+    if (line_count == 0) {
+        log_message("No machine section found, using default");
+        config->selected_machine = 0;
+        strcpy(config->machine_name, "MS-DOS or PC-DOS System");
+        return;
+    }
+
+    /* Count valid machine entries (lines with a non-empty key) */
     item_count = 0;
     for (i = 0; i < line_count; i++) {
-        if (lines[i]) {
-            _fstrncpy(line_copy, lines[i], sizeof(line_copy) - 1);
-            line_copy[sizeof(line_copy) - 1] = '\0';
-            
-            line_key = NULL;
-            line_value = NULL;
-            line_condition = NULL;
-            parse_section_line(line_copy, &line_key, &line_value, &line_condition);
-            
-            if (line_key && strlen(line_key) > 0) {
-                item_count++;
-            }
-            
-            if (line_key) free(line_key);
-            if (line_value) free(line_value);
-            if (line_condition) free(line_condition);
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) {
+            continue;
+        }
+        _fstrncpy(line_copy, far_line, sizeof(line_copy) - 1);
+        line_copy[sizeof(line_copy) - 1] = '\0';
+        k = line_copy;
+        while (*k && isspace((unsigned char)*k)) k++;
+        if (*k == '\0' || *k == ';') {
+            continue;
+        }
+        p = strchr(line_copy, '=');
+        if (!p) {
+            p = strchr(line_copy, ',');
+        }
+        if (p) {
+            *p = '\0';
+        }
+        k = line_copy;
+        while (*k && isspace((unsigned char)*k)) k++;
+        if (*k) {
+            item_count++;
         }
     }
-    
-    _ffree(lines);
-    
+
     if (item_count == 0) {
         log_message("No machine entries found, using default");
         config->selected_machine = 0;
         strcpy(config->machine_name, "MS-DOS or PC-DOS System");
         return;
     }
-    
+
     /* Create menu items */
     menu_items = (char**)malloc(item_count * sizeof(char*));
     if (!menu_items) {
@@ -853,56 +868,72 @@ void select_machine_type(SetupConfig* config) {
         strcpy(config->machine_name, "MS-DOS or PC-DOS System");
         return;
     }
-    
-    /* Parse machine entries again to extract descriptions */
-    menu_index = 0;
-    /* Use inf_section_find directly */
-    if (inf_section_find("machine", &lines, &line_count)) {
-        for (i = 0; i < line_count && menu_index < item_count; i++) {
-            if (lines[i]) {
-                _fstrncpy(line_copy, lines[i], sizeof(line_copy) - 1);
-                line_copy[sizeof(line_copy) - 1] = '\0';
-                
-                line_key = NULL;
-                line_value = NULL;
-                line_condition = NULL;
-                parse_section_line(line_copy, &line_key, &line_value, &line_condition);
-                
-                if (line_key && strlen(line_key) > 0) {
-                    menu_items[menu_index] = (char*)malloc(strlen(line_key) + 1);
-                    if (menu_items[menu_index]) {
-                        strcpy(menu_items[menu_index], line_key);
-                    } else {
-                        menu_items[menu_index] = "Unknown Machine";
-                    }
-                    menu_index++;
-                }
-                
-                if (line_key) free(line_key);
-                if (line_value) free(line_value);
-                if (line_condition) free(line_condition);
-            }
-        }
-        _ffree(lines);
+    for (i = 0; i < item_count; i++) {
+        menu_items[i] = NULL;
     }
-    
+
+    /* Second pass: extract keys into menu items */
+    menu_index = 0;
+    for (i = 0; i < line_count && menu_index < item_count; i++) {
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) {
+            continue;
+        }
+        _fstrncpy(line_copy, far_line, sizeof(line_copy) - 1);
+        line_copy[sizeof(line_copy) - 1] = '\0';
+        k = line_copy;
+        while (*k && isspace((unsigned char)*k)) k++;
+        if (*k == '\0' || *k == ';') {
+            continue;
+        }
+        p = strchr(line_copy, '=');
+        if (!p) {
+            p = strchr(line_copy, ',');
+        }
+        if (p) {
+            *p = '\0';
+        }
+        k = line_copy;
+        while (*k && isspace((unsigned char)*k)) k++;
+        if (*k) {
+            tail = k + strlen(k) - 1;
+            while (tail > k && isspace((unsigned char)*tail)) {
+                *tail = '\0';
+                tail--;
+            }
+            menu_items[menu_index] = (char*)malloc(strlen(k) + 1);
+            if (!menu_items[menu_index]) {
+                log_message("Memory allocation failed for machine menu item");
+                for (j = 0; j < menu_index; j++) {
+                    free(menu_items[j]);
+                }
+                free(menu_items);
+                config->selected_machine = 0;
+                strcpy(config->machine_name, "MS-DOS or PC-DOS System");
+                return;
+            }
+            strcpy(menu_items[menu_index], k);
+            menu_index++;
+        }
+    }
+
     /* Display machine selection menu */
     display_header("Select Machine Type");
     choice = display_menu(10, 5, 60, item_count, "Select your computer type:", menu_items, item_count);
-    
+
     /* Free menu items */
     for (i = 0; i < item_count; i++) {
-        free(menu_items[i]);
+        if (menu_items[i]) {
+            free(menu_items[i]);
+        }
     }
     free(menu_items);
-    
+
     if (choice >= 0 && choice < item_count) {
-        MachineEntry* machine_entry;
         config->selected_machine = choice;
-        /* Get the machine name from the parsed machine entries */
         machine_entry = machine_list_get(choice);
         if (machine_entry && machine_entry->description) {
-            unsigned int len = _fstrlen(machine_entry->description);
+            len = _fstrlen(machine_entry->description);
             if (len < sizeof(config->machine_name)) {
                 _fstrcpy(config->machine_name, machine_entry->description);
             }
@@ -911,7 +942,6 @@ void select_machine_type(SetupConfig* config) {
         }
         log_message("Selected machine: %s", config->machine_name);
     } else {
-        /* Default selection */
         config->selected_machine = 0;
         strcpy(config->machine_name, "MS-DOS or PC-DOS System");
         log_message("Using default machine: %s", config->machine_name);

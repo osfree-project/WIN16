@@ -31,121 +31,6 @@
  */
 static char current_language[MAX_LANGUAGE_LENGTH] = "usa";
 
-/*! @brief Split one raw INF line into key / value / condition per the
- *  section grammar: "key=value", "key,value,condition" or bare key;
- *  trims whitespace and strips surrounding quotes from values. Static
- *  duplicate of inf_parser.c's parse_section_line (the component keeps two
- *  copies of the same algorithm — known duplication).
- *  @param [in] line Raw line from a loaded INF section. Not modified.
- *  @param [out] key Parsed key pointer into the function's line copy (caller-owned buffer).
- *  @param [out] value Parsed value pointer (NULL when the line is key-only).
- *  @param [out] condition Parsed condition pointer (NULL when absent).
- */
-static void parse_section_line(const char* line, char** key, char** value, char** condition) {
-    char line_copy[256];
-    char *equal_sign;
-    char *comma_pos;
-    char *temp;
-    char *end_ptr;
-    char *second_comma;
-    
-    *key = NULL;
-    *value = NULL;
-    *condition = NULL;
-    
-    if (!line || strlen(line) == 0) return;
-    
-    strncpy(line_copy, line, sizeof(line_copy) - 1);
-    line_copy[sizeof(line_copy) - 1] = '\0';
-    
-    temp = line_copy;
-    while (*temp && isspace((unsigned char)*temp)) temp++;
-    if (*temp == '\0' || *temp == ';') return;
-    
-    end_ptr = line_copy + strlen(line_copy) - 1;
-    while (end_ptr > line_copy && isspace((unsigned char)*end_ptr)) {
-        *end_ptr = '\0';
-        end_ptr--;
-    }
-    
-    equal_sign = strchr(line_copy, '=');
-    comma_pos = strchr(line_copy, ',');
-    
-    if (equal_sign) {
-        *equal_sign = '\0';
-        *key = line_copy;
-        *value = equal_sign + 1;
-        
-        while (**key && isspace((unsigned char)**key)) (*key)++;
-        end_ptr = *key + strlen(*key) - 1;
-        while (end_ptr > *key && isspace((unsigned char)*end_ptr)) {
-            *end_ptr = '\0';
-            end_ptr--;
-        }
-        
-        while (**value && isspace((unsigned char)**value)) (*value)++;
-        end_ptr = *value + strlen(*value) - 1;
-        while (end_ptr > *value && isspace((unsigned char)*end_ptr)) {
-            *end_ptr = '\0';
-            end_ptr--;
-        }
-        
-        if ((*value)[0] == '"' && (*value)[strlen(*value)-1] == '"') {
-            memmove(*value, *value + 1, strlen(*value) - 2);
-            (*value)[strlen(*value) - 2] = '\0';
-        }
-    }
-    else if (comma_pos) {
-        *comma_pos = '\0';
-        *key = line_copy;
-        
-        second_comma = strchr(comma_pos + 1, ',');
-        if (second_comma) {
-            *second_comma = '\0';
-            *value = comma_pos + 1;
-            *condition = second_comma + 1;
-        } else {
-            *value = comma_pos + 1;
-            *condition = NULL;
-        }
-        
-        while (**key && isspace((unsigned char)**key)) (*key)++;
-        end_ptr = *key + strlen(*key) - 1;
-        while (end_ptr > *key && isspace((unsigned char)*end_ptr)) {
-            *end_ptr = '\0';
-            end_ptr--;
-        }
-        
-        while (**value && isspace((unsigned char)**value)) (*value)++;
-        end_ptr = *value + strlen(*value) - 1;
-        while (end_ptr > *value && isspace((unsigned char)*end_ptr)) {
-            *end_ptr = '\0';
-            end_ptr--;
-        }
-        
-        if (*condition) {
-            while (**condition && isspace((unsigned char)**condition)) (*condition)++;
-            end_ptr = *condition + strlen(*condition) - 1;
-            while (end_ptr > *condition && isspace((unsigned char)*end_ptr)) {
-                *end_ptr = '\0';
-                end_ptr--;
-            }
-        }
-    }
-    else {
-        *key = line_copy;
-        *value = line_copy;
-        
-        while (**key && isspace((unsigned char)**key)) (*key)++;
-        end_ptr = *key + strlen(*key) - 1;
-        while (end_ptr > *key && isspace((unsigned char)*end_ptr)) {
-            *end_ptr = '\0';
-            end_ptr--;
-        }
-    }
-}
-
-
 /*! @brief Like get_string, but returns a malloc'd copy of `default_value`
  *  when the key is absent (caller frees either way).
  *  @param [in] section INF section name. Not modified.
@@ -155,35 +40,75 @@ static void parse_section_line(const char* line, char** key, char** value, char*
  *  @retval NULL Both the key and the default are absent/NULL (nothing to copy).
  */
 char* get_string_default(const char* section, const char* key, const char* default_value) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
     int line_count;
     int i;
     char* result;
-    
-    /* Use inf_section_find directly instead of get_section_lines */
-    if (inf_section_find((const char far *)section, &lines, &line_count)) {
+    char line_buf[256];
+    LPCSTR far_line;
+    char *eq;
+    char *k;
+    char *v;
+    char *p;
+
+    hSection = InfFindSection(g_hInf, (LPCSTR)section);
+    if (hSection) {
+        line_count = InfGetLineCount(hSection);
         for (i = 0; i < line_count; i++) {
-            char *line_key;
-            char *line_value;
-            char *line_condition;
-            
-            parse_section_line((const char*)lines[i], &line_key, &line_value, &line_condition);
-            
-            if (line_key && strcmp(line_key, key) == 0) {
-                result = NULL;
-                if (line_value) {
-                    result = (char*)malloc(strlen(line_value) + 1);
-                    if (result) {
-                        strcpy(result, line_value);
-                    }
+            far_line = InfGetLine(hSection, i);
+            if (!far_line) {
+                continue;
+            }
+            _fstrncpy(line_buf, far_line, sizeof(line_buf) - 1);
+            line_buf[sizeof(line_buf) - 1] = '\0';
+
+            k = line_buf;
+            while (*k && isspace((unsigned char)*k)) k++;
+            if (*k == '\0' || *k == ';') {
+                continue;
+            }
+
+            eq = strchr(line_buf, '=');
+            if (!eq) {
+                continue;
+            }
+            *eq = '\0';
+
+            k = line_buf;
+            while (*k && isspace((unsigned char)*k)) k++;
+            if (*k) {
+                p = k + strlen(k) - 1;
+                while (p > k && isspace((unsigned char)*p)) {
+                    *p = '\0';
+                    p--;
                 }
-                _ffree(lines);
+            }
+
+            v = eq + 1;
+            while (*v && isspace((unsigned char)*v)) v++;
+            if (*v) {
+                p = v + strlen(v) - 1;
+                while (p > v && isspace((unsigned char)*p)) {
+                    *p = '\0';
+                    p--;
+                }
+            }
+
+            if (*v == '"' && strlen(v) >= 2 && v[strlen(v) - 1] == '"') {
+                memmove(v, v + 1, strlen(v) - 2);
+                v[strlen(v) - 2] = '\0';
+            }
+
+            if (strcmp(k, key) == 0) {
+                result = (char*)malloc(strlen(v) + 1);
+                if (result) {
+                    strcpy(result, v);
+                }
                 return result;
             }
         }
-        _ffree(lines);
     }
-    
+
     if (default_value) {
         result = (char*)malloc(strlen(default_value) + 1);
         if (result) {
@@ -191,7 +116,6 @@ char* get_string_default(const char* section, const char* key, const char* defau
         }
         return result;
     }
-    
     return NULL;
 }
 
@@ -263,8 +187,14 @@ char* get_current_language(void) {
  *  section nodes) and all machine/disk/mouse/kbdtype/kbdtable/language/
  *  network lists. Called on setup exit and before re-loading an INF.
  */
-void free_resources(void) {
+void free_resources(void)
+{
     inf_sections_free_all();
+    if (g_hInf) {
+        InfClearAllCache(g_hInf);
+        InfClose(g_hInf);
+        g_hInf = NULL;
+    }
     machine_list_free();
     disk_list_free_all();
     mouse_list_free();
