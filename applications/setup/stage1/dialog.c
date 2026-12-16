@@ -71,7 +71,7 @@ void display_message(const char *message) {
             } else if (key == 0) {
                 key = getch();
                 if (key == 0x3B) {
-                    display_help("message");
+                    display_help_screens("message");
                 }
             }
         }
@@ -127,7 +127,7 @@ int display_file_error(const char* filename) {
             if (key == 0) {
                 key = getch();
                 if (key == 0x3B) {
-                    display_help("file_error");
+                    display_help_screens("file_error");
                 } else if (key == 0x3D) {
                     if (display_exit_confirmation()) {
                         result = 0;

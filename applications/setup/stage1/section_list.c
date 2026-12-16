@@ -5,6 +5,7 @@
 #include <malloc.h>
 #include "log.h"
 #include "section_list.h"
+#include "setup_core.h"
 
 #define MAX_SECTION_LENGTH 50
 
@@ -251,7 +252,7 @@ void inf_sections_free_all(void) {
 //    log_message("inf_sections_free_all: Completed. Freed %d sections and %d lines", section_count, total_lines_freed);
 }
 
-void load_inf_file(const char far *filename) {
+void load_inf_file() {
     FILE *file;
     char line[256];
     char current_section[64] = "";
@@ -269,18 +270,18 @@ void load_inf_file(const char far *filename) {
     
 //    log_message("load_inf_file: Starting INF file load");
     
-    if (!filename) {
+    if (g_config.inf_filename) {
         log_message("load_inf_file: ERROR - null filename");
         return;
     }
     
-    filename_len = _fstrlen(filename);
+    filename_len = _fstrlen(g_config.inf_filename);
     if (filename_len >= sizeof(near_filename)) {
         filename_len = sizeof(near_filename) - 1;
-        log_message("load_inf_file: WARNING - filename truncated from %u to %u", _fstrlen(filename), filename_len);
+        log_message("load_inf_file: WARNING - filename truncated from %u to %u", _fstrlen(g_config.inf_filename), filename_len);
     }
     
-    _fstrncpy(near_filename, filename, filename_len);
+    _fstrncpy(near_filename, g_config.inf_filename, filename_len);
     near_filename[filename_len] = '\0';
     
 //    log_message("load_inf_file: Loading INF file: '%s' (converted from far)", near_filename);

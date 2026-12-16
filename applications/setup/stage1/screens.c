@@ -4,11 +4,13 @@
 #include <ctype.h>
 #include <conio.h>
 #include <dos.h>
+#include "setup_core.h"
 #include "screens.h"
 #include "ui.h"
 #include "resources.h"
 #include "help.h"
 #include "dialog.h"
+
 
 void setup_loading_screen(void) {
     int i;
@@ -31,14 +33,14 @@ void setup_welcome(void) {
     draw_standard_header();
     
     put_string_at(6, 4, "Welcome to Setup.", (MAIN_BG << 4) | WHITE);
-    put_string_at(6, 6, "The Setup program for Janus 3.0 prepares Janus", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 6, "The Setup program for " PRODUCT_NAME " " PRODUCT_VERSION " prepares " PRODUCT_NAME, (MAIN_BG << 4) | MAIN_FG);
     put_string_at(6, 7, "to run on your computer. Each Setup screen has basic instructions for", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(6, 8, "completing a step of the installation. If you want additional", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(6, 9, "information and instructions about a screen or option, please press", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(6, 10, "the Help key, F1.", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(6, 12, "To learn how to use Janus Setup, press F1.", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(6, 14, "To install Janus on your computer now, press ENTER.", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(6, 16, "To exit Setup without installing Janus, press F3.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 12, "To learn how to use " PRODUCT_NAME " Setup, press F1.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 14, "To install " PRODUCT_NAME " on your computer now, press ENTER.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 16, "To exit Setup without installing " PRODUCT_NAME ", press F3.", (MAIN_BG << 4) | MAIN_FG);
 
     while (!done) {
         if (kbhit()) {
@@ -48,7 +50,7 @@ void setup_welcome(void) {
             } else if (key == 0) {
                 key = getch();
                 if (key == 0x3B) {
-                    display_help("welcome");
+                    display_help_screens("welcome");
                 } else if (key == 0x3D) {
                     if (display_exit_confirmation()) {
                         exit(0);
@@ -82,9 +84,9 @@ void setup_directory_menu(char *directory) {
     draw_main_content_area();
     draw_standard_header();
     
-    put_string_at(8, 5, "Setup is ready to install Windows into the following", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(8, 5, "Setup is ready to install " PRODUCT_NAME " into the following", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 6, "directory, which it will create on your hard disk:", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 8, "Windows directory:", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(8, 8, PRODUCT_NAME " directory:", (MAIN_BG << 4) | MAIN_FG);
     
     for (i = 0; i < 40; i++) {
         put_char_at(25 + i, 9, ' ', (INPUT_BG << 4) | INPUT_FG);
@@ -92,10 +94,10 @@ void setup_directory_menu(char *directory) {
     
     put_string_at(25, 9, input, (INPUT_BG << 4) | INPUT_FG);
     
-    put_string_at(8, 12, "If you want to install Windows in a different directory", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(8, 12, "If you want to install " PRODUCT_NAME " in a different directory", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 13, "and/or drive, use the BACKSPACE key to erase the name", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 14, "shown above. Then type the name of the directory where", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 15, "you want to store your Windows files.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(8, 15, "you want to store your " PRODUCT_NAME " files.", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 17, "When the directory shown above is correctly named,", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 18, "press ENTER to continue Setup.", (MAIN_BG << 4) | MAIN_FG);
     
@@ -132,7 +134,7 @@ void setup_directory_menu(char *directory) {
             } else if (key == 0) {
                 key = getch();
                 if (key == 0x3B) {
-                    display_help("directory");
+                    display_help_screens("directory");
                 } else if (key == 0x3D) {
                     if (display_exit_confirmation()) {
                         exit(0);
@@ -154,7 +156,7 @@ void display_configuration_confirmation(const char* windows_dir, const char* set
     draw_main_content_area();
     draw_standard_header();
     
-    put_string_at(8, 5, "Setup is ready to install Windows 3.0.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(8, 5, "Setup is ready to install " PRODUCT_NAME " " PRODUCT_VERSION ".", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 7, "The following settings will be used:", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 9, "Installation Directory:", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 10, windows_dir, (MAIN_BG << 4) | MAIN_FG);
@@ -170,12 +172,12 @@ void display_configuration_confirmation(const char* windows_dir, const char* set
             } else if (key == 0) {
                 key = getch();
                 if (key == 0x3B) {  /* F1 - Help */
-                    display_help("configuration");
+                    display_help_screens("configuration");
                     /* После возврата из help перерисовываем экран */
                     clear_screen();
                     draw_main_content_area();
                     
-                    put_string_at(8, 5, "Setup is ready to install Windows 3.0.", (MAIN_BG << 4) | MAIN_FG);
+                    put_string_at(8, 5, "Setup is ready to install " PRODUCT_NAME " " PRODUCT_VERSION ".", (MAIN_BG << 4) | MAIN_FG);
                     put_string_at(8, 7, "The following settings will be used:", (MAIN_BG << 4) | MAIN_FG);
                     put_string_at(8, 9, "Installation Directory:", (MAIN_BG << 4) | MAIN_FG);
                     put_string_at(8, 10, windows_dir, (MAIN_BG << 4) | MAIN_FG);
@@ -190,7 +192,7 @@ void display_configuration_confirmation(const char* windows_dir, const char* set
                     clear_screen();
                     draw_main_content_area();
                     
-                    put_string_at(8, 5, "Setup is ready to install Windows 3.0.", (MAIN_BG << 4) | MAIN_FG);
+                    put_string_at(8, 5, "Setup is ready to install " PRODUCT_NAME " " PRODUCT_VERSION ".", (MAIN_BG << 4) | MAIN_FG);
                     put_string_at(8, 7, "The following settings will be used:", (MAIN_BG << 4) | MAIN_FG);
                     put_string_at(8, 9, "Installation Directory:", (MAIN_BG << 4) | MAIN_FG);
                     put_string_at(8, 10, windows_dir, (MAIN_BG << 4) | MAIN_FG);
@@ -206,7 +208,7 @@ void display_configuration_confirmation(const char* windows_dir, const char* set
                 clear_screen();
                 draw_main_content_area();
                 
-                put_string_at(8, 5, "Setup is ready to install Windows 3.0.", (MAIN_BG << 4) | MAIN_FG);
+                put_string_at(8, 5, "Setup is ready to install " PRODUCT_NAME " " PRODUCT_VERSION ".", (MAIN_BG << 4) | MAIN_FG);
                 put_string_at(8, 7, "The following settings will be used:", (MAIN_BG << 4) | MAIN_FG);
                 put_string_at(8, 9, "Installation Directory:", (MAIN_BG << 4) | MAIN_FG);
                 put_string_at(8, 10, windows_dir, (MAIN_BG << 4) | MAIN_FG);
@@ -227,7 +229,7 @@ void display_completion_screen(void) {
     
     put_string_at(8, 10, "Setup is complete.", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 12, "Please remove any disks from your drives and", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 13, "press ENTER to start Windows and continue Setup.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(8, 13, "press ENTER to start " PRODUCT_NAME " and continue Setup.", (MAIN_BG << 4) | MAIN_FG);
     
     /* Специальный футер для экрана завершения */
     for (i = 0; i < SCREEN_WIDTH; i++) {
@@ -243,7 +245,7 @@ void display_completion_screen(void) {
             } else if (key == 0) {
                 key = getch();
                 if (key == 0x3B) {
-                    display_help("completion");
+                    display_help_screens("completion");
                 } else if (key == 0x3D) {
                     if (display_exit_confirmation()) {
                         exit(0);

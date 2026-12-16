@@ -31,7 +31,6 @@ int setup_type_menu(void);
 void setup_directory_menu(char *directory);
 int prompt_for_disk(char disk);
 void setup_loading_screen(void);
-void display_help(const char* topic);
 void display_completion_screen(void);
 
 /* Новые функции для статичных элементов экранов */

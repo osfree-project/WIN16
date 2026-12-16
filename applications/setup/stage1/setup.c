@@ -1,6 +1,6 @@
 /*!
  * @file setup.c
- * @brief Main entry point and orchestration for the Windows 3.0 Setup Stage 1 (DOS part).
+ * @brief Main entry point and orchestration for the Janus 3.0 Setup Stage 1 (DOS Mode Setup).
  *
  * This module initializes the setup configuration, parses command-line arguments,
  * coordinates hardware detection, drives the user interface flow, and triggers
@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <process.h>
 #include "setup_core.h"
 #include "resources.h"
 #include "system_info.h"
@@ -23,57 +24,65 @@
 #include "inf_parser.h"
 
 /*!
- * @brief Launches Stage 2 of the setup process (Windows environment).
+ * @brief Launches Stage 2 of the setup process (Janus environment).
  *
- * Constructs the path to WIN.COM in the target Windows directory and
- * executes it using the system shell. If WIN.COM is not found, it
- * prints a success message and exits gracefully.
+ * Constructs the path to WIN.COM in the target Janus directory and
+ * replaces the Setup process image with it via execl(). On success the
+ * function does not return: Setup is unloaded and WIN.COM runs in its
+ * place, freeing conventional memory. The log is closed before the
+ * transfer so the file handle is not inherited by WIN.COM.
  *
- * @param[in] config Pointer to the initialized SetupConfig structure.
- * @return Exit status from the system call, or 0 if WIN.COM is not found.
- * @retval 0 WIN.COM was not found in the target directory, setup completed without launching Windows.
- * @retval non-zero The exit status returned by the system() call executing WIN.COM.
+ * @return 0 if WIN.COM was not found; 1 if the process transfer failed.
+ * @retval 0 WIN.COM was not found; setup completed without launching Janus.
+ * @retval 1 execl() failed; WIN.COM exists but could not be started.
  */
-int launch_stage2(const SetupConfig* config) {
+int launch_stage2() 
+{
     char win_com_path[MAX_PATH];
-    char command[512];
-    
-    /* Only try to launch Windows, not setup again */
-    sprintf(win_com_path, "%s\\WIN.COM", config->windowsDir);
-    
+
+    /* Only try to launch Janus, not setup again */
+    sprintf(win_com_path, "%s\\WIN.COM", g_config.windowsDir);
+
     if (file_exists(win_com_path)) {
-        log_message("Launching Windows: %s", win_com_path);
-        printf("\nSetup completed successfully. Launching Windows...\n");
-        
-        /* Use system call instead of spawn to avoid memory issues */
-        sprintf(command, "%s", win_com_path);
-        return system(command);
+        log_message("Launching " PRODUCT_NAME ": %s", win_com_path);
+        printf("\nSetup completed successfully. Launching " PRODUCT_NAME "...\n");
+        /* Close the log so the handle is not inherited by WIN.COM */
+        log_close();
+        /* Replace Setup with WIN.COM; execl returns only on failure */
+        execl(win_com_path, win_com_path, NULL);
+        printf("Error: failed to launch " PRODUCT_NAME ".\n");
+        return 1;
     }
-    
+
     /* If WIN.COM not found, just exit successfully */
-    log_message("Windows setup completed. WIN.COM not found, exiting.");
-    printf("\nWindows setup completed successfully.\n");
-    printf("You can now run Windows by typing WIN at the command prompt.\n");
+    log_message(PRODUCT_NAME " Setup completed. WIN.COM not found, exiting.");
+    printf("\n" PRODUCT_NAME " Setup completed successfully.\n");
+    printf("You can now run " PRODUCT_NAME " by typing WIN at the command prompt.\n");
     return 0;
 }
 
 /*!
- * @brief Displays the command-line usage and available switches.
+ * @brief Prints the command-line usage and available switches.
  *
- * Prints a help message to the standard output detailing all supported
- * command-line arguments and terminates the program with exit code 0.
+ * Writes the list of supported Setup switches to standard output and
+ * returns to the caller. The function does not terminate the program
+ * and does not modify the global configuration; exiting after /? is
+ * performed by parse_command_line().
+ *
+ * @sa parse_command_line
  */
-void display_command_line_help(void) {
-    printf("Windows Setup Command Line Switches:\n\n");
+void display_command_line_help(void)
+{
+    printf(PRODUCT_NAME " Setup Command Line Switches:\n\n");
     printf("/?      Display this help message\n");
     printf("/i      Ignore automatic hardware detection\n");
-    printf("/n      Set up a shared copy of Windows from a network server\n");
+    printf("/n      Set up a shared copy of " PRODUCT_NAME " from a network server\n");
     printf("/a      Administrative Setup: copy all files to network server and mark as read-only\n");
-    printf("/b      Set up Windows with monochrome display attributes\n");
+    printf("/b      Set up " PRODUCT_NAME " with monochrome display attributes\n");
     printf("/t      Search for incompatible software (for maintenance only)\n");
     printf("/h:filename Run Batch Mode Setup using the specified system settings file\n");
     printf("/o:filename Specify the SETUP.INF file\n");
-    printf("/s:filename Specify the path for Windows installation disks\n\n");
+    printf("/s:filename Specify the path for " PRODUCT_NAME " installation disks\n\n");
 }
 
 /*!
@@ -86,9 +95,9 @@ void display_command_line_help(void) {
  *
  * @param[in] argc Argument count.
  * @param[in] argv Array of argument strings.
- * @param[in,out] config Pointer to the SetupConfig structure to be updated.
  */
-void parse_command_line(int argc, char *argv[], SetupConfig* config) {
+void parse_command_line(int argc, char *argv[])
+{
     int i;
     
     for (i = 1; i < argc; i++) {
@@ -105,45 +114,47 @@ void parse_command_line(int argc, char *argv[], SetupConfig* config) {
                     break;
                     
                 case 'i':
-                    config->ignore_autodetect = 1;
+                    g_config.ignore_autodetect = 1;
                     log_message("Command line: /i - Ignore automatic hardware detection");
                     break;
                     
                 case 'n':
-                    config->network_setup = 1;
+                    g_config.network_setup = 1;
                     log_message("Command line: /n - Network setup");
                     break;
                     
                 case 'a':
-                    config->admin_setup = 1;
+                    g_config.admin_setup = 1;
                     log_message("Command line: /a - Administrative setup");
                     break;
                     
                 case 'b':
-                    config->monochrome_setup = 1;
+                    g_config.monochrome_setup = 1;
                     log_message("Command line: /b - Monochrome display");
                     break;
                     
                 case 't':
-                    config->scan_incompatible = 1;
+                    g_config.scan_incompatible = 1;
                     log_message("Command line: /t - Scan for incompatible software");
                     break;
                     
                 case 'h':
-                    if (strlen(argv[i]) > 3 && argv[i][2] == ':') {
-                        strncpy(config->batch_file, argv[i] + 3, 80 - 1);
-                        config->batch_file[80-1] = '\0';
-                        log_message("Command line: /h:%s - Batch mode setup", config->batch_file);
+                    if (strlen(argv[i]) > 3 && argv[i][2] == ':') 
+                    {
+                        strncpy(g_config.batch_file, argv[i] + 3, sizeof(g_config.batch_file) - 1);
+                        g_config.batch_file[sizeof(g_config.batch_file) - 1] = '\0';
+                        log_message("Command line: /h:%s - Batch mode setup", g_config.batch_file);
                     } else {
                         log_message("Warning: Invalid /h switch format: %s", argv[i]);
                     }
                     break;
                     
                 case 'o':
-                    if (strlen(argv[i]) > 3 && argv[i][2] == ':') {
-                        strncpy(config->inf_filename, argv[i] + 3, 260 - 1);
-                        config->inf_filename[260-1] = '\0';
-                        log_message("Command line: /o:%s - Custom INF file", config->inf_filename);
+                    if (strlen(argv[i]) > 3 && argv[i][2] == ':') 
+                    {
+                        strncpy(g_config.inf_filename, argv[i] + 3, sizeof(g_config.inf_filename) - 1);
+                        g_config.inf_filename[sizeof(g_config.inf_filename) - 1] = '\0';
+                        log_message("Command line: /o:%s - Custom INF file", g_config.inf_filename);
                     } else {
                         log_message("Warning: Invalid /o switch format: %s", argv[i]);
                     }
@@ -151,9 +162,9 @@ void parse_command_line(int argc, char *argv[], SetupConfig* config) {
                     
                 case 's':
                     if (strlen(argv[i]) > 3 && argv[i][2] == ':') {
-                        strncpy(config->sourcePath, argv[i] + 3, 80 - 1);
-                        config->sourcePath[80-1] = '\0';
-                        log_message("Command line: /s:%s - Custom source path", config->sourcePath);
+                        strncpy(g_config.sourcePath, argv[i] + 3, sizeof(g_config.sourcePath) - 1);
+                        g_config.sourcePath[sizeof(g_config.sourcePath) - 1] = '\0';
+                        log_message("Command line: /s:%s - Custom source path", g_config.sourcePath);
                     } else {
                         log_message("Warning: Invalid /s switch format: %s", argv[i]);
                     }
@@ -164,11 +175,12 @@ void parse_command_line(int argc, char *argv[], SetupConfig* config) {
                     break;
             }
         } else {
-            /* Если аргумент без ключа, считаем его путем к исходным файлам */
-            if (config->sourcePath[0] == '\0') {
-                strncpy(config->sourcePath, argv[i], 80 - 1);
-                config->sourcePath[80-1] = '\0';
-                log_message("Command line: source path = %s", config->sourcePath);
+            /* If arg without switch, consider it is a path to source files */
+            if (g_config.sourcePath[0] == '\0') 
+            {
+                strncpy(g_config.sourcePath, argv[i], sizeof(g_config.sourcePath) - 1);
+                g_config.sourcePath[sizeof(g_config.sourcePath) - 1] = '\0';
+                log_message("Command line: source path = %s", g_config.sourcePath);
             }
         }
     }
@@ -185,26 +197,27 @@ void parse_command_line(int argc, char *argv[], SetupConfig* config) {
  * -# Checks disk space and displays a confirmation screen.
  * -# Parses the INF file for file copying and executes the copy process.
  * -# Updates AUTOEXEC.BAT, CONFIG.SYS, and creates initial INI files.
- * -# Launches Stage 2 (Windows setup).
+ * -# Launches Stage 2 (Janus Setup).
  *
  * @param[in] argc Argument count.
  * @param[in] argv Array of argument strings.
  * @return 0 on success, 1 on critical failure.
  * @retval 0 Setup completed successfully (files copied, configuration updated, Stage 2 launched).
- * @retval 1 A critical error occurred (e.g., file copy failed).
+ * @retval 1 A critical error occurred: file copy failed or WIN.COM could not be started.
  */
-int main(int argc, char *argv[]) {
-    SetupConfig config;
+int main(int argc, char *argv[]) 
+{
     int setup_type = 0;
+    int exit_code = 0;
     
     /* Initialize configuration */
-    setup_config_init(&config);
-    
-    /* Parse command line */
-    parse_command_line(argc, argv, &config);
+    setup_config_init();
     
     /* Initialize logging */
-    log_init(config.logFile);
+    log_init();
+
+    /* Parse command line */
+    parse_command_line(argc, argv);
     
     /* Initialize UI */
     init_ui();
@@ -213,76 +226,82 @@ int main(int argc, char *argv[]) {
     setup_welcome();
 
     /* Load INF file */
-    if (config.inf_filename[0] == '\0') {
-        strcpy(config.inf_filename, "SETUP.INF");
+    if (g_config.inf_filename[0] == '\0') 
+    {
+        strcpy(g_config.inf_filename, "SETUP.INF");
     }
-    load_inf_file(config.inf_filename);
+    load_inf_file();
 
     /* Pre-parse SETUP.INF according config */
-    preparse_inf_file(&config);
+    preparse_inf_file();
     
     /* Detect hardware */
-    if (!config.ignore_autodetect) {
-        config.cpu_type = detect_cpu_type();
-        log_message("Detected CPU type: %d", config.cpu_type);
+    if (!g_config.ignore_autodetect) 
+    {
+        g_config.cpu_type = detect_cpu_type();
+        log_message("Detected CPU type: %d", g_config.cpu_type);
     }
     
     /* Display setup type menu */
     setup_type = setup_type_menu();
     
     /* Get installation directory */
-    setup_directory_menu(config.windowsDir);
+    setup_directory_menu(g_config.windowsDir);
     
-    /* Update system directories based on windows directory */
-    sprintf(config.systemDir, "%s\\SYSTEM", config.windowsDir);
-    sprintf(config.tempDir, "%s\\TEMP", config.windowsDir);
+    /* Update system directories based on Janus directory */
+    sprintf(g_config.systemDir, "%s\\SYSTEM", g_config.windowsDir);
+    sprintf(g_config.tempDir, "%s\\TEMP", g_config.windowsDir);
     
     /* Select network if needed */
-    if (config.network_setup) {
-        select_network(&config);
+    if (g_config.network_setup) 
+    {
+        select_network();
     }
     
     /* Detect setup mode */
-    detect_setup_mode(&config);
+    detect_setup_mode();
     
     /* Check disk space */
-    check_disk_space(&config);
+    check_disk_space();
     
     /* Display configuration confirmation */
-    display_configuration_confirmation(config.windowsDir, 
+    display_configuration_confirmation(g_config.windowsDir, 
                                       setup_type == 0 ? "Express" : 
                                       setup_type == 1 ? "Custom" : "Minimum");
     
     /* Setup directories */
-    setup_directories(&config);
+    setup_directories();
     
     /* Show loading screen */
     setup_loading_screen();
 
     /* parse SETUP.INF according config */
-    parse_inf_file(&config);
+    parse_inf_file();
     
     /* Copy files */
-    if (!copy_files(&config)) {
+    if (!copy_files()) 
+    {
         log_message("File copy failed");
         display_error_dialog("File copy failed.", "Please check the log file", "for details.");
-        return 1;
+        exit_code = 1;
+        goto cleanup;
     }
     
     /* Update configuration */
-    update_autoexec_bat(&config);
+    update_autoexec_bat();
     update_config_sys();
-    setup_configuration(&config);
+    setup_configuration();
     
     /* Display completion screen */
     display_completion_screen();
     
     /* Launch stage 2 */
-    launch_stage2(&config);
+    exit_code = launch_stage2();
     
+cleanup:
     /* Cleanup */
     free_resources();
     log_close();
     
-    return 0;
+    return exit_code;
 }

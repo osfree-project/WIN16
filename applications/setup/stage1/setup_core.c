@@ -21,6 +21,8 @@
 #include "section_list.h"
 #include "machine_list.h"  /* Use machine_list directly */
 
+SetupConfig g_config;
+
 /* FIXED: Helper function to parse a single line from raw section data */
 static void parse_section_line(const char* line, char** key, char** value, char** condition)
 {
@@ -136,29 +138,29 @@ static void parse_section_line(const char* line, char** key, char** value, char*
     }
 }
 
-void setup_config_init(SetupConfig* config) {
-    strcpy(config->windowsDir, "C:\\WINDOWS");
-    strcpy(config->systemDir, "C:\\WINDOWS\\SYSTEM");
-    strcpy(config->tempDir, "C:\\WINDOWS\\TEMP");
-    strcpy(config->sourcePath, "");
-    strcpy(config->logFile, "C:\\SETUP.LOG");
-    config->cpu_type = 0; /* CPU_8086 */
-    config->setupMode = 0;
-    strcpy(config->inf_filename, "");
-    strcpy(config->selected_network, "nonet");
-    config->network_installed = 0;
+void setup_config_init() {
+    strcpy(g_config.windowsDir, "C:\\WINDOWS");
+    strcpy(g_config.systemDir, "C:\\WINDOWS\\SYSTEM");
+    strcpy(g_config.tempDir, "C:\\WINDOWS\\TEMP");
+    strcpy(g_config.sourcePath, "");
+    strcpy(g_config.logFile, "C:\\SETUP.LOG");
+    g_config.cpu_type = 0; /* CPU_8086 */
+    g_config.setupMode = 0;
+    strcpy(g_config.inf_filename, "");
+    strcpy(g_config.selected_network, "nonet");
+    g_config.network_installed = 0;
     
     /* Initialize command line flags */
-    config->ignore_autodetect = 0;
-    config->network_setup = 0;
-    config->admin_setup = 0;
-    config->monochrome_setup = 0;
-    config->scan_incompatible = 0;
-    config->batch_file[0] = '\0';
+    g_config.ignore_autodetect = 0;
+    g_config.network_setup = 0;
+    g_config.admin_setup = 0;
+    g_config.monochrome_setup = 0;
+    g_config.scan_incompatible = 0;
+    g_config.batch_file[0] = '\0';
     
     /* Initialize machine selection */
-    config->selected_machine = -1;
-    config->machine_name[0] = '\0';
+    g_config.selected_machine = -1;
+    g_config.machine_name[0] = '\0';
 }
 
 int copy_file_with_version_check(const char *source, const char *dest, int setupMode) {
@@ -183,7 +185,7 @@ int copy_file_with_version_check(const char *source, const char *dest, int setup
     }
 }
 
-void update_autoexec_bat(const SetupConfig* config) {
+void update_autoexec_bat() {
     FILE *autoexec;
     char autoexec_path[80];
     char line[256];
@@ -215,9 +217,9 @@ void update_autoexec_bat(const SetupConfig* config) {
     autoexec = fopen(autoexec_path, "rt");
     if (autoexec) {
         while (fgets(line, sizeof(line), autoexec)) {
-            if (strstr(line, config->windowsDir)) path_updated = 1;
-            if (strstr(line, "TEMP=") && strstr(line, config->tempDir)) temp_updated = 1;
-            if (strstr(line, "WINDIR=") && strstr(line, config->windowsDir)) windir_updated = 1;
+            if (strstr(line, g_config.windowsDir)) path_updated = 1;
+            if (strstr(line, "TEMP=") && strstr(line, g_config.tempDir)) temp_updated = 1;
+            if (strstr(line, "WINDIR=") && strstr(line, g_config.windowsDir)) windir_updated = 1;
         }
         fclose(autoexec);
     }
@@ -227,13 +229,13 @@ void update_autoexec_bat(const SetupConfig* config) {
         log_message("Updating AUTOEXEC.BAT at %s", autoexec_path);
         
         if (!path_updated) {
-            fprintf(autoexec, "\nSET PATH=%%PATH%%;%s;%s\n", config->windowsDir, config->systemDir);
+            fprintf(autoexec, "\nSET PATH=%%PATH%%;%s;%s\n", g_config.windowsDir, g_config.systemDir);
         }
         if (!temp_updated) {
-            fprintf(autoexec, "SET TEMP=%s\n", config->tempDir);
+            fprintf(autoexec, "SET TEMP=%s\n", g_config.tempDir);
         }
         if (!windir_updated) {
-            fprintf(autoexec, "SET WINDIR=%s\n", config->windowsDir);
+            fprintf(autoexec, "SET WINDIR=%s\n", g_config.windowsDir);
         }
         
         fclose(autoexec);
@@ -301,53 +303,53 @@ void update_config_sys(void) {
     }
 }
 
-void setup_directories(const SetupConfig* config) {
-    log_message("Creating directories: %s, %s", config->windowsDir, config->systemDir);
-    create_directory(config->windowsDir);
-    create_directory(config->systemDir);
+void setup_directories() {
+    log_message("Creating directories: %s, %s", g_config.windowsDir, g_config.systemDir);
+    create_directory(g_config.windowsDir);
+    create_directory(g_config.systemDir);
     /* Don't create TEMP directory here - it will be created when needed */
 }
 
-void detect_setup_mode(SetupConfig* config) {
+void detect_setup_mode() {
     char win_com_path[80];
     char win_ini_path[80];
     
-    log_message("Checking setup mode for directory: %s", config->windowsDir);
+    log_message("Checking setup mode for directory: %s", g_config.windowsDir);
     
-    if (file_exists(config->windowsDir)) {
+    if (file_exists(g_config.windowsDir)) {
         /* Check for WIN.COM first */
-        sprintf(win_com_path, "%s\\WIN.COM", config->windowsDir);
+        sprintf(win_com_path, "%s\\WIN.COM", g_config.windowsDir);
         if (file_exists(win_com_path)) {
-            config->setupMode = 1; /* Upgrade mode */
+            g_config.setupMode = 1; /* Upgrade mode */
             log_message("Setup mode: Upgrade (WIN.COM exists)");
             return;
         }
         
         /* Also check for WIN.INI as backup */
-        sprintf(win_ini_path, "%s\\WIN.INI", config->windowsDir);
+        sprintf(win_ini_path, "%s\\WIN.INI", g_config.windowsDir);
         if (file_exists(win_ini_path)) {
-            config->setupMode = 1; /* Upgrade mode */
+            g_config.setupMode = 1; /* Upgrade mode */
             log_message("Setup mode: Upgrade (WIN.INI exists)");
             return;
         }
         
         /* Directory exists but no Windows files found */
-        config->setupMode = 0; /* New installation */
+        g_config.setupMode = 0; /* New installation */
         log_message("Setup mode: New installation (Windows directory exists but no Windows files found)");
     } else {
-        config->setupMode = 0; /* New installation */
+        g_config.setupMode = 0; /* New installation */
         log_message("Setup mode: New installation (Windows directory doesn't exist)");
     }
 }
 
-void check_disk_space(const SetupConfig* config) {
+void check_disk_space() {
     long requiredSpace = 0;
-    long freeSpace = get_free_disk_space(config->windowsDir);
+    long freeSpace = get_free_disk_space(g_config.windowsDir);
     char *minSpaceKey;
     char *minSpace;
 
-    if (config->setupMode == 0) {
-        switch (config->cpu_type) {
+    if (g_config.setupMode == 0) {
+        switch (g_config.cpu_type) {
             case 2: /* CPU_386 */
                 minSpaceKey = "neededspace386";
                 break;
@@ -360,7 +362,7 @@ void check_disk_space(const SetupConfig* config) {
                 break;
         }
     } else {
-        switch (config->cpu_type) {
+        switch (g_config.cpu_type) {
             case 2: /* CPU_386 */
                 requiredSpace = 3000000;
                 break;
@@ -374,13 +376,13 @@ void check_disk_space(const SetupConfig* config) {
         }
     }
 
-    if (config->setupMode == 0) {
-        minSpace = get_private_profile_string("data", minSpaceKey, NULL, config->inf_filename);
+    if (g_config.setupMode == 0) {
+        minSpace = get_string_default("data", minSpaceKey, NULL);
         if (minSpace) {
             requiredSpace = atol(minSpace);
             free(minSpace);
         } else {
-            switch (config->cpu_type) {
+            switch (g_config.cpu_type) {
                 case 2: /* CPU_386 */
                     requiredSpace = 6300000;
                     break;
@@ -407,18 +409,18 @@ void check_disk_space(const SetupConfig* config) {
     }
 }
 
-void setup_configuration(const SetupConfig* config) {
+void setup_configuration() {
     char wininiPath[80];
     char systeminiPath[80];
     FILE *winini, *systemini;
     
     /* Only create configuration files for new installations */
-    if (config->setupMode == 1) {
+    if (g_config.setupMode == 1) {
         log_message("Skipping configuration file creation for upgrade mode");
         return;
     }
     
-    sprintf(wininiPath, "%s\\WIN.INI", config->windowsDir);
+    sprintf(wininiPath, "%s\\WIN.INI", g_config.windowsDir);
     winini = fopen(wininiPath, "w");
     if (winini) {
         log_message("Creating WIN.INI");
@@ -440,14 +442,14 @@ void setup_configuration(const SetupConfig* config) {
         log_message("Error: Cannot create WIN.INI");
     }
     
-    sprintf(systeminiPath, "%s\\SYSTEM.INI", config->windowsDir);
+    sprintf(systeminiPath, "%s\\SYSTEM.INI", g_config.windowsDir);
     systemini = fopen(systeminiPath, "w");
     if (systemini) {
         log_message("Creating SYSTEM.INI");
         fprintf(systemini, "[boot]\n");
         fprintf(systemini, "shell=progman.exe\n");
         
-        switch (config->cpu_type) {
+        switch (g_config.cpu_type) {
             case 2: /* CPU_386 */
                 fprintf(systemini, "display.drv=vga.drv\n");
                 fprintf(systemini, "keyboard.drv=keyboard.drv\n");
@@ -518,12 +520,12 @@ int find_file_copy_section(FILE* file, const char* section_name) {
     return 0;
 }
 
-void select_network(SetupConfig* config) {
+void select_network() {
     /* For now, default to nonet */
     /* In full implementation, this would show a network selection dialog */
-    strcpy(config->selected_network, "nonet");
-    config->network_installed = 0;
-    log_message("Network selected: %s", config->selected_network);
+    strcpy(g_config.selected_network, "nonet");
+    g_config.network_installed = 0;
+    log_message("Network selected: %s", g_config.selected_network);
 }
 
 void parse_line_with_condition(char *line, char **key, char **value, char **condition) {
@@ -608,7 +610,7 @@ void copy_machine_files(const SetupConfig* config) {
             _fstrcpy(near_system_drv, machine_entry->system_drv);
             
             /* Look up filename in system section */
-            filename = get_string("system", near_system_drv);
+            filename = get_string_default("system", near_system_drv, NULL);
             free(near_system_drv);
         } else {
             filename = NULL;
@@ -772,7 +774,7 @@ void select_machine_type(SetupConfig* config) {
 }
 
 /* FIXED: Updated to use new file list system */
-int copy_files(const SetupConfig* config) {
+int copy_files() {
     log_message("copy_files: Starting file copy using new file list system");
     
     /* TODO: Implement file copying from file list */

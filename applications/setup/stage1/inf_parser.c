@@ -1447,15 +1447,10 @@ void parse_network_section(void) {
 }
 
 /* UPDATED: Preparse INF file function - added parse_network_section call */
-void preparse_inf_file(SetupConfig* config) {
+void preparse_inf_file() {
     log_message("preparse_inf_file: Starting INF file pre-parsing");
     
-    if (!config) {
-        log_message("preparse_inf_file: ERROR - null config");
-        return;
-    }
-    
-    log_message("preparse_inf_file: Using INF file: %s", config->inf_filename);
+    log_message("preparse_inf_file: Using INF file: %s", g_config.inf_filename);
     
     /* Parse disks section */
     parse_disks_section();
@@ -1485,7 +1480,7 @@ void preparse_inf_file(SetupConfig* config) {
 }
 
 /* Helper function to check if file should be copied based on condition */
-static int should_copy_file(const char far *condition, const SetupConfig* config) {
+static int should_copy_file(const char far *condition) {
     unsigned int cond_len;
     char *near_condition;
     int result;
@@ -1507,13 +1502,13 @@ static int should_copy_file(const char far *condition, const SetupConfig* config
     
     if (strcmp(near_condition, "Net") == 0) {
         /* Copy only for administrative setup */
-        result = config->admin_setup;
-        log_message("File condition 'Net': copying only for admin setup (admin_setup=%d)", config->admin_setup);
+        result = g_config.admin_setup;
+        log_message("File condition 'Net': copying only for admin setup (admin_setup=%d)", g_config.admin_setup);
     } else {
         /* Copy if condition matches selected network */
-        result = (strcmp(near_condition, config->selected_network) == 0);
+        result = (strcmp(near_condition, g_config.selected_network) == 0);
         log_message("File condition '%s': copying only for network '%s' (selected_network=%s)", 
-                   near_condition, near_condition, config->selected_network);
+                   near_condition, near_condition, g_config.selected_network);
     }
     
     free(near_condition);
@@ -1587,24 +1582,19 @@ static void parse_file_copy_line(const char* line, char* source, char* condition
     }
 }
 
-void add_setup_files(const SetupConfig* config) {
+void add_setup_files() {
     log_message("add_setup_files: Adding setup files to copy list");
     
-    if (!config) {
-        log_message("add_setup_files: ERROR - null config");
-        return;
-    }
-    
     /* Add SETUP.EXE file - disk 1 */
-    file_list_add_entry('1', "SETUP.EXE", config->windowsDir, "SETUP.EXE");
+    file_list_add_entry('1', "SETUP.EXE", g_config.windowsDir, "SETUP.EXE");
     
     /* Add INF file - pseudo disk -1 with full source path */
-    file_list_add_entry(-1, config->inf_filename, config->systemDir, "SETUP.INF");
+    file_list_add_entry(-1, g_config.inf_filename, g_config.systemDir, "SETUP.INF");
     
     log_message("add_setup_files: Setup files added to copy list");
 }
 
-void add_section_files(const char* section_name, const char* dest_dir, const SetupConfig* config) {
+void add_section_files(const char* section_name, const char* dest_dir) {
     char far * far *lines;
     int line_count;
     int i;
@@ -1637,7 +1627,7 @@ void add_section_files(const char* section_name, const char* dest_dir, const Set
             
             if (source[0] != '\0') {
                 /* Check condition */
-                if (condition[0] != '\0' && !should_copy_file((const char far*)condition, config)) {
+                if (condition[0] != '\0' && !should_copy_file((const char far*)condition)) {
                     log_message("add_section_files: Skipping file due to condition '%s': %s", condition, source);
                     continue; /* Skip file due to condition */
                 }
@@ -1676,26 +1666,21 @@ void add_section_files(const char* section_name, const char* dest_dir, const Set
     }
 }
 
-void parse_inf_file(const SetupConfig* config) {
+void parse_inf_file() {
     log_message("parse_inf_file: Starting INF file parsing");
     
-    if (!config) {
-        log_message("parse_inf_file: ERROR - null config");
-        return;
-    }
-    
     /* Add setup files to copy list */
-    add_setup_files(config);
+    add_setup_files();
     
     /* Add files from windows.system section */
-    add_section_files("windows.system", config->systemDir, config);
+    add_section_files("windows.system", g_config.systemDir);
     
     /* Add files from windows section */
-    add_section_files("windows", config->windowsDir, config);
+    add_section_files("windows", g_config.windowsDir);
     
     /* Add CPU-specific sections for 386 */
-    if (config->cpu_type == 2) { /* CPU_386 */
-        add_section_files("windows.system.386", config->systemDir, config);
+    if (g_config.cpu_type == 2) { /* CPU_386 */
+        add_section_files("windows.system.386", g_config.systemDir);
     } else {
         /* Remove windows.system.386 section if not 386 CPU to free memory */
         log_message("parse_inf_file: Not 386 CPU, removing windows.system.386 section");

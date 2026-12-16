@@ -13,8 +13,8 @@ void machine_list_clear(void);
 void machine_list_free(void);
 
 /* INF parsing functions */
-void preparse_inf_file(SetupConfig* config);
-void parse_inf_file(const SetupConfig* config);
+void preparse_inf_file();
+void parse_inf_file();
 void parse_machine_section(void);
 void parse_mouse_section(void);
 void parse_kbdtype_section(void);
