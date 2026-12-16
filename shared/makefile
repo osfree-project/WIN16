@@ -3,7 +3,7 @@
 # (c) osFree project
 #
 
-DIRS = setupinf nlsapi cards shell # mfc
+DIRS = setupinf nlsapi cards shell dos # mfc
 
 PROJECT         = win_shared
 DESCRIPTION     = Win16 shared library
