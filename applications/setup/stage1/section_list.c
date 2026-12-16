@@ -21,6 +21,13 @@
  */
 #define MAX_SECTION_LENGTH 50
 
+/*!
+ * @brief One loaded SETUP.INF section.
+ *
+ * Stores the section name, a dynamically grown array of raw line
+ * pointers, the current and allocated line counts, and a link to the
+ * next section in the list.
+ */
 typedef struct InfSection {
     char name[MAX_SECTION_LENGTH];
     char far * far *raw_lines;
@@ -29,6 +36,9 @@ typedef struct InfSection {
     struct InfSection far *next;
 } InfSection;
 
+/*!
+ * @brief Head of the linked list of loaded INF sections.
+ */
 static InfSection far *section_list_head = NULL;
 
 /*!
@@ -37,6 +47,17 @@ static InfSection far *section_list_head = NULL;
  */
 #define MAX_SAFE_ITERATIONS 10000
 
+/*!
+ * @brief Creates a new INF section and prepends it to the section list.
+ *
+ * Allocates an InfSection node, copies the section name, and links the
+ * node at the head of the list.
+ *
+ * @param[in] name Far pointer to the section name (without brackets).
+ * @return Pointer to the newly created section.
+ * @retval NULL Memory allocation for the section node failed.
+ * @retval non-NULL Newly created section node, linked into the list.
+ */
 static InfSection far *inf_section_create(const char far *name) {
     InfSection far *section;
     
@@ -60,6 +81,16 @@ static InfSection far *inf_section_create(const char far *name) {
     return section;
 }
 
+/*!
+ * @brief Appends a raw line to a section's line array.
+ *
+ * Copies the far string into a newly allocated far buffer and stores the
+ * pointer. The line array is created on first use and doubled when full.
+ * Empty lines and NULL arguments are rejected.
+ *
+ * @param[in] section Section to add the line to.
+ * @param[in] line Far pointer to the line text; copied internally.
+ */
 static void inf_section_add_line(InfSection far *section, const char far *line) {
     char far *new_line;
     unsigned int len;
@@ -128,6 +159,20 @@ static void inf_section_add_line(InfSection far *section, const char far *line) 
 //    log_message("inf_section_add_line: Line added successfully. Total lines in section: %d", section->raw_line_count);
 }
 
+/*!
+ * @brief Finds a section by name and returns a copy of its line array.
+ *
+ * On success, allocates a copy of the section's line-pointer array and
+ * stores it in @p lines with the count in @p line_count. The caller must
+ * release the returned array with _ffree().
+ *
+ * @param[in] section_name Far pointer to the section name to find.
+ * @param[out] lines Receives a malloc'd copy of the line-pointer array.
+ * @param[out] line_count Receives the number of lines.
+ * @return Search result.
+ * @retval 1 Section found; @p lines and @p line_count are set.
+ * @retval 0 Section not found, or a parameter is invalid.
+ */
 int inf_section_find(const char far *section_name, char far * far * *lines, int *line_count) {
     InfSection far *current = section_list_head;
     int count = 0;
@@ -178,7 +223,17 @@ int inf_section_find(const char far *section_name, char far * far * *lines, int 
     return 0;
 }
 
-/* NEW FUNCTION: Remove a specific section from the list */
+/*!
+ * @brief Removes a section from the list and frees its memory.
+ *
+ * Unlinks the named section, frees all its lines, the line array, and
+ * the section node itself.
+ *
+ * @param[in] section_name Far pointer to the section name to remove.
+ * @return Removal result.
+ * @retval 1 Section was found and removed.
+ * @retval 0 Section not found, or the name is NULL.
+ */
 int inf_section_remove(const char far *section_name) {
     InfSection far *current = section_list_head;
     InfSection far *prev = NULL;
@@ -225,6 +280,12 @@ int inf_section_remove(const char far *section_name) {
     return 0;
 }
 
+/*!
+ * @brief Frees every loaded section and resets the list head.
+ *
+ * Releases all lines, line arrays, and section nodes. Called on setup
+ * exit and before re-loading an INF file.
+ */
 void inf_sections_free_all(void) {
     InfSection far *current = section_list_head;
     InfSection far *next;
@@ -269,6 +330,18 @@ void inf_sections_free_all(void) {
 //    log_message("inf_sections_free_all: Completed. Freed %d sections and %d lines", section_count, total_lines_freed);
 }
 
+/*!
+ * @brief Loads the INF file named by g_config.inf_filename into the section list.
+ *
+ * Frees any previously loaded sections, then reads the file line by line,
+ * tracking the current section header and appending data lines to it.
+ * Comment lines (';') and empty lines are skipped.
+ *
+ * @note Takes no arguments; the path is read from the global configuration.
+ * @warning The null-filename guard tests the array itself, which is always
+ *          non-null, so the guard always triggers and the file is never
+ *          read (known defect).
+ */
 void load_inf_file() {
     FILE *file;
     char line[256];

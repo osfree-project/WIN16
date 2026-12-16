@@ -21,7 +21,8 @@
 #include "dialog.h"
 #include "screens.h"
 #include "section_list.h"
-#include "inf_parser.h"
+//#include "inf_parser.h"
+#include "setupinf.h"
 
 /*!
  * @brief Launches Stage 2 of the setup process (Janus environment).

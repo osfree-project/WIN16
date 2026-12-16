@@ -30,6 +30,8 @@
  * @param[in] dest   Path of the destination file.
  * @return 1 if the source should be copied over the destination,
  *         0 if the destination is newer or of the same age.
+ * @retval 1 Source is newer, destination does not exist, or the source cannot be stat'ed.
+ * @retval 0 Destination is newer than or the same age as the source.
  */
 int is_source_file_newer(const char *source, const char *dest) {
     struct stat source_stat, dest_stat;
@@ -57,6 +59,8 @@ int is_source_file_newer(const char *source, const char *dest) {
  *
  * @param[in] filename Path of the file to check.
  * @return 1 if the file exists, 0 otherwise.
+ * @retval 1 File exists and is openable for reading.
+ * @retval 0 File does not exist.
  */
 int file_exists(const char *filename) {
     FILE *file = fopen(filename, "rb");
@@ -72,6 +76,7 @@ int file_exists(const char *filename) {
  *
  * @param[in] filename Path of the file.
  * @return File size in bytes, or -1 if the file cannot be stat'ed.
+ * @retval -1 The file cannot be stat'ed.
  */
 long file_size(const char *filename) {
     struct stat st;
@@ -89,6 +94,7 @@ long file_size(const char *filename) {
  * @param[in] path Path whose drive is queried. Must be at least two
  *                 characters (drive letter + colon).
  * @return Free space in bytes, or -1 on error.
+ * @retval -1 The path is NULL, shorter than a drive specification, or the drive query failed.
  */
 long get_free_disk_space(const char *path) {
     struct diskfree_t df;
@@ -145,6 +151,8 @@ void create_directory(const char *path) {
  * @param[in] source Path of the source file.
  * @param[in] dest   Path of the destination file.
  * @return 1 on success, 0 if either file cannot be opened or a write fails.
+ * @retval 1 File copied successfully.
+ * @retval 0 Arguments are NULL, a file cannot be opened, or a write failed.
  */
 int copy_file(const char *source, const char *dest) {
     FILE *src, *dst;
@@ -201,6 +209,7 @@ int copy_file(const char *source, const char *dest) {
  *
  * @param[in] filename Path of the file to check.
  * @return 1 if the file carries the compression signature, 0 otherwise.
+ * @retval 0 File is NULL, unreadable, shorter than 4 bytes, or lacks the SZDD signature.
  */
 int is_compressed_file(const char *filename) {
     FILE *file;
@@ -230,6 +239,8 @@ int is_compressed_file(const char *filename) {
  * @param[in] source Path of the (possibly compressed) source file.
  * @param[in] dest   Path of the destination file.
  * @return 1 on success, 0 on failure.
+ * @retval 1 The expand command completed successfully.
+ * @retval 0 Source or destination is NULL.
  */
 int expand_file(const char *source, const char *dest) {
     char cmd[512];

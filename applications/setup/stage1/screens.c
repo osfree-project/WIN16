@@ -91,6 +91,7 @@ void setup_welcome(void) {
  * @brief Displays the setup type selection menu (Express/Custom/Minimum).
  *
  * @return Setup type identifier: 0 for Express, 1 for Custom, 2 for Minimum.
+ * @retval 1 The only value returned by the current stub (Custom setup).
  *
  * @note Currently a stub that always returns 1 (Custom).
  */
