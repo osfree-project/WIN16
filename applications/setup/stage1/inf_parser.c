@@ -1523,6 +1523,42 @@ void preparse_inf_file() {
     
     log_message("preparse_inf_file: Using INF file: %s", g_config.inf_filename);
 
+    /* Diagnostic: check if INF handle is valid */
+    if (!g_hInf) {
+        log_message("preparse_inf_file: ERROR - g_hInf is NULL!");
+        return;
+    }
+    
+    /* Diagnostic: try to find any section */
+    {
+        LPINF_SECTION test_section = InfFindSection(g_hInf, "data");
+        if (test_section) {
+            int line_count = InfGetLineCount(test_section);
+            log_message("preparse_inf_file: [data] section found with %d lines", line_count);
+            if (line_count > 0) {
+                LPCSTR first_line = InfGetLine(test_section, 0);
+                if (first_line) {
+                    char near_line[256];
+                    unsigned int len = _fstrlen(first_line);
+                    if (len >= sizeof(near_line)) len = sizeof(near_line) - 1;
+                    _fstrncpy(near_line, first_line, len);
+                    near_line[len] = '\0';
+                    log_message("preparse_inf_file: First line of [data]: '%s'", near_line);
+                }
+            }
+        } else {
+            log_message("preparse_inf_file: WARNING - [data] section NOT found via InfFindSection");
+            
+            /* Try case-insensitive search */
+            test_section = InfFindSection(g_hInf, "Data");
+            if (test_section) {
+                log_message("preparse_inf_file: Found [Data] with capital D!");
+            } else {
+                log_message("preparse_inf_file: [Data] also not found");
+            }
+        }
+    }
+
     /* Parse data section first - other stages depend on its defaults */
     parse_data_section();
     apply_data_defaults();

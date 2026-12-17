@@ -193,7 +193,7 @@ void setup_config_init() {
     strcpy(g_config.systemDir, "C:\\WINDOWS\\SYSTEM");
     strcpy(g_config.tempDir, "C:\\WINDOWS\\TEMP");
     strcpy(g_config.sourcePath, "");
-    strcpy(g_config.logFile, "C:\\SETUP.LOG");
+    strcpy(g_config.logFile, "SETUP.LOG");
     g_config.cpu_type = 0; /* CPU_8086 */
     g_config.setupMode = 0;
     strcpy(g_config.inf_filename, "");

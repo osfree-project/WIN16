@@ -19,22 +19,23 @@
 
   typedef HFILE INF_FILE_HANDLE;
 
-  int InfReadLine(INF_FILE_HANDLE f, LPSTR buf, int size);
-  #define INF_READ_LINE(f,b,s) InfReadLine(f,b,s)
   #define INF_FILE_OPEN(n)    _lopen((LPSTR)(n), READ)
   #define INF_FILE_CLOSE(h)   _lclose(h)
 #else
   #include <stdio.h>
 
   typedef FILE* INF_FILE_HANDLE;
-  #define INF_READ_LINE(f,b,s)  (fgets((b),(s),(f)) ? 1 : 0)
-  #define INF_FILE_OPEN(n)    fopen((n), "rt")
+  INF_FILE_HANDLE InfOpenFile(LPCSTR filename);
+  #define INF_FILE_OPEN(n)    InfOpenFile(n)
   #define INF_FILE_CLOSE(h)   fclose(h)
   #define HFILE_ERROR NULL
 
   #define FALSE 0
   #define TRUE 1
 #endif
+
+int InfReadLine(INF_FILE_HANDLE f, LPSTR buf, int size);
+#define INF_READ_LINE(f,b,s) InfReadLine(f,b,s)
 
 
 typedef LPSTR INF_LINE;

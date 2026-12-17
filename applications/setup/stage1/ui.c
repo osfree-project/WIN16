@@ -109,25 +109,25 @@ void draw_box(int x, int y, int width, int height) {
     if (y + height > SCREEN_HEIGHT) height = SCREEN_HEIGHT - y;
     if (width <= 0 || height <= 0) return;
     
-    put_char_at(x, y, 218, (WHITE << 4) | BLACK);
+    put_char_at(x, y, 218, (LIGHTGRAY << 4) | BLACK);
     for (i = 1; i < width - 1; i++) {
-        put_char_at(x + i, y, 196, (WHITE << 4) | BLACK);
+        put_char_at(x + i, y, 196, (LIGHTGRAY << 4) | BLACK);
     }
-    put_char_at(x + width - 1, y, 191, (WHITE << 4) | BLACK);
+    put_char_at(x + width - 1, y, 191, (LIGHTGRAY << 4) | BLACK);
     
     for (i = y + 1; i < y + height - 1; i++) {
-        put_char_at(x, i, 179, (WHITE << 4) | BLACK);
+        put_char_at(x, i, 179, (LIGHTGRAY << 4) | BLACK);
         for (j = x + 1; j < x + width - 1; j++) {
-            put_char_at(j, i, ' ', (WHITE << 4) | BLACK);
+            put_char_at(j, i, ' ', (LIGHTGRAY << 4) | BLACK);
         }
-        put_char_at(x + width - 1, i, 179, (WHITE << 4) | BLACK);
+        put_char_at(x + width - 1, i, 179, (LIGHTGRAY << 4) | BLACK);
     }
     
-    put_char_at(x, y + height - 1, 192, (WHITE << 4) | BLACK);
+    put_char_at(x, y + height - 1, 192, (LIGHTGRAY << 4) | BLACK);
     for (i = 1; i < width - 1; i++) {
-        put_char_at(x + i, y + height - 1, 196, (WHITE << 4) | BLACK);
+        put_char_at(x + i, y + height - 1, 196, (LIGHTGRAY << 4) | BLACK);
     }
-    put_char_at(x + width - 1, y + height - 1, 217, (WHITE << 4) | BLACK);
+    put_char_at(x + width - 1, y + height - 1, 217, (LIGHTGRAY << 4) | BLACK);
 }
 
 /*! @brief Print `text` centred on row `y` in the MAIN colour.
@@ -265,7 +265,7 @@ int display_menu(int x, int y, int width, int height, const char *title,
             
             draw_box(x, y, width, height);
             
-            put_string_at((SCREEN_WIDTH - strlen(title)) / 2, y, title, (WHITE << 4) | BLACK);
+            put_string_at((SCREEN_WIDTH - strlen(title)) / 2, y, title, (LIGHTGRAY << 4) | BLACK);
             
             for (i = 0; i < item_count; i++) {
                 item_x = x + 2;
@@ -280,8 +280,8 @@ int display_menu(int x, int y, int width, int height, const char *title,
                         put_char_at(item_x + j, item_y, ' ', (HIGHLIGHT_BG << 4) | HIGHLIGHT_FG);
                     }
                 } else {
-                    put_string_at(item_x, item_y, "  ", (WHITE << 4) | BLACK);
-                    put_string_at(item_x + 2, item_y, items[i], (WHITE << 4) | BLACK);
+                    put_string_at(item_x, item_y, "  ", (LIGHTGRAY << 4) | BLACK);
+                    put_string_at(item_x + 2, item_y, items[i], (LIGHTGRAY << 4) | BLACK);
                 }
             }
             
@@ -360,12 +360,12 @@ int prompt_for_disk(char disk) {
     
     draw_box(x, y, width, height);
     
-    put_string_at(x + 2, y + 2, message, (WHITE << 4) | BLACK);
+    put_string_at(x + 2, y + 2, message, (LIGHTGRAY << 4) | BLACK);
     
-    put_string_at(x + 2, y + 4, "Disk label:", (WHITE << 4) | BLACK);
+    put_string_at(x + 2, y + 4, "Disk label:", (LIGHTGRAY << 4) | BLACK);
     
     snprintf(label_str, sizeof(label_str), "%c: %s", disk, get_disk_label(disk));
-    put_string_at(x + 2, y + 5, label_str, (WHITE << 4) | BLACK);
+    put_string_at(x + 2, y + 5, label_str, (LIGHTGRAY << 4) | BLACK);
     
     while (1) {
         if (kbhit()) {

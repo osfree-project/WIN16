@@ -232,6 +232,13 @@ int display_error_dialog(const char* line1, const char* line2, const char* line3
         put_char_at(dlg_x, dlg_y + i, 186, (LIGHTGRAY << 4) | RED);
         put_char_at(dlg_x + dlg_width - 1, dlg_y + i, 186, (LIGHTGRAY << 4) | RED);
     }
+
+    /* Заливка */
+    for (i = 1; i < dlg_height - 1; i++) {
+        for (j = 1; j < dlg_width - 1; j++) {
+            put_char_at(dlg_x + j, dlg_y + i, ' ', (LIGHTGRAY << 4) | RED);
+        }
+    }
     
     /* ОДИНАРНАЯ горизонтальная линия для разделения F3=Exit */
     line_y = dlg_y + dlg_height - 3;
@@ -241,13 +248,6 @@ int display_error_dialog(const char* line1, const char* line2, const char* line3
         put_char_at(dlg_x + i, line_y, 196, (LIGHTGRAY << 4) | RED);
     }
 
-    /* Заливка */
-    for (i = 1; i < dlg_height - 1; i++) {
-        for (j = 1; j < dlg_width - 1; j++) {
-            put_char_at(dlg_x + j, dlg_y + i, ' ', (LIGHTGRAY << 4) | RED);
-        }
-    }
-    
     /* Текст сообщения */
     put_string_at(dlg_x + 2, dlg_y + 1, line1, (LIGHTGRAY << 4) | RED);
     put_string_at(dlg_x + 2, dlg_y + 2, line2, (LIGHTGRAY << 4) | RED);

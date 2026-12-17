@@ -233,16 +233,28 @@ int main(int argc, char *argv[])
     
     /* Initialize UI */
     init_ui();
-    
-    /* Display welcome screen */
-    setup_welcome();
+    clear_screen();
 
     /* Load INF file */
-    if (g_config.inf_filename[0] == '\0') 
+    if (g_config.inf_filename[0] == '\0')
     {
         strcpy(g_config.inf_filename, "SETUP.INF");
     }
     g_hInf = InfOpen(g_config.inf_filename);
+
+    /* The original Setup checks the INF immediately and aborts here,
+       before any welcome screen, when SETUP.INF cannot be opened */
+    if (g_hInf == NULL || !file_exists(g_config.inf_filename)) {
+        log_message("Fatal: cannot open INF file %s", g_config.inf_filename);
+        display_error_dialog("Setup is having trouble opening SETUP.INF.",
+                             "Please check your Windows disk to see if",
+                             "this file is available.");
+        log_close();
+        return 1;
+    }
+
+    /* Display welcome screen */
+    setup_welcome();
 
     /* Pre-parse SETUP.INF according config */
     preparse_inf_file();
