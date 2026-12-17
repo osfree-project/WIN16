@@ -191,7 +191,6 @@ void free_resources(void)
 {
     inf_sections_free_all();
     if (g_hInf) {
-        InfClearAllCache(g_hInf);
         InfClose(g_hInf);
         g_hInf = NULL;
     }

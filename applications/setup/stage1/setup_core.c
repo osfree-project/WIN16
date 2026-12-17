@@ -39,6 +39,12 @@
  */
 SetupConfig g_config;
 
+/*!
+ * @brief Global handle to the loaded INF file via setupinf API.
+ *
+ * Opened by InfOpen() in main(), used by all INF-reading functions,
+ * closed by InfClearAllCache() and InfClose() in free_resources().
+ */
 HINF g_hInf = NULL;
 
 /*!

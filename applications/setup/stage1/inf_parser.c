@@ -289,9 +289,8 @@ static int parse_machine_entry(char far * far *lines, int start_index, int line_
     return line_count; /* Reached end of section */
 }
 
-/* FIXED: Parse disks section with proper disk character extraction */
 static void parse_disks_section(void) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
     int line_count;
     int i;
     char line_copy[256];
@@ -304,112 +303,82 @@ static void parse_disks_section(void) {
     unsigned int line_len;
     char *temp;
     char *disk_end;
-    
+    LPCSTR far_line;
+
     log_message("parse_disks_section: Starting disks section parsing");
-    
-    if (!inf_section_find("disks", &lines, &line_count)) {
+
+    hSection = InfFindSection(g_hInf, "disks");
+    if (!hSection) {
         log_message("parse_disks_section: No [disks] section found");
         return;
     }
-    
+    line_count = InfGetLineCount(hSection);
     log_message("parse_disks_section: Found [disks] section with %d lines", line_count);
-    
+
     for (i = 0; i < line_count; i++) {
-        if (!lines[i]) continue;
-        
-        /* Safely copy the line for processing */
-        line_len = _fstrlen(lines[i]);
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) continue;
+        line_len = _fstrlen(far_line);
         if (line_len >= sizeof(line_copy)) {
             line_len = sizeof(line_copy) - 1;
         }
-        _fstrncpy(line_copy, lines[i], line_len);
+        _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
-        
         log_message("parse_disks_section: Processing line: '%s'", line_copy);
-        
-        /* Skip empty lines and comments */
         temp = line_copy;
         while (*temp && isspace((unsigned char)*temp)) temp++;
         if (*temp == '\0' || *temp == ';') continue;
-        
-        /* Find the equal sign separating disk number from the rest */
         equal_pos = strchr(temp, '=');
         if (!equal_pos) {
             log_message("parse_disks_section: WARNING - no '=' found in line: %s", line_copy);
             continue;
         }
-        
-        /* Extract disk character (before '=') - get first non-space character */
         *equal_pos = '\0';
-        
-        /* Find the last non-space character before '=' */
         disk_end = equal_pos - 1;
         while (disk_end > temp && isspace((unsigned char)*disk_end)) {
             disk_end--;
         }
-        
         if (disk_end >= temp) {
             disk_char = *disk_end;
         } else {
             log_message("parse_disks_section: WARNING - cannot extract disk character from: %s", line_copy);
             continue;
         }
-        
-        /* Validate disk character */
         if (disk_char < '1' || disk_char > '9') {
             log_message("parse_disks_section: WARNING - invalid disk character: '%c'", disk_char);
             continue;
         }
-        
-        /* Skip whitespace after '=' */
         equal_pos++;
         while (*equal_pos && isspace((unsigned char)*equal_pos)) equal_pos++;
-        
-        /* Now parse the three comma-separated values: path, label, tag */
         comma1 = strchr(equal_pos, ',');
         if (!comma1) {
             log_message("parse_disks_section: WARNING - no comma found in line: %s", line_copy);
             continue;
         }
-        
         *comma1 = '\0';
         strncpy(path, equal_pos, sizeof(path) - 1);
         path[sizeof(path) - 1] = '\0';
         trim_string(path);
-        
         comma1++;
         while (*comma1 && isspace((unsigned char)*comma1)) comma1++;
-        
         comma2 = strchr(comma1, ',');
         if (!comma2) {
             log_message("parse_disks_section: WARNING - only one comma found in line: %s", line_copy);
             continue;
         }
-        
         *comma2 = '\0';
         strncpy(label, comma1, sizeof(label) - 1);
         label[sizeof(label) - 1] = '\0';
         trim_string(label);
-        
         comma2++;
         while (*comma2 && isspace((unsigned char)*comma2)) comma2++;
         strncpy(tag, comma2, sizeof(tag) - 1);
         tag[sizeof(tag) - 1] = '\0';
         trim_string(tag);
-        
-        log_message("parse_disks_section: Parsed disk '%c': path='%s', label='%s', tag='%s'", 
-                   disk_char, path, label, tag);
-        
-        /* Add to disk list */
+        log_message("parse_disks_section: Parsed disk '%c': path='%s', label='%s', tag='%s'",
+                    disk_char, path, label, tag);
         disk_list_add(disk_char, path, label, tag);
     }
-    
-    _ffree(lines);
-    
-    /* Remove disks section after parsing to free memory */
-    inf_section_remove("disks");
-    log_message("parse_disks_section: Disks section removed after processing");
-    
     log_message("parse_disks_section: Disks section parsing completed");
 }
 
