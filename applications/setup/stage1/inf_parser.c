@@ -85,7 +85,7 @@ static int is_machine_start_line(const char *line) {
 }
 
 /* FIXED: Improved machine entry parser with better line detection */
-static int parse_machine_entry(char far * far *lines, int start_index, int line_count, MachineEntry* entry) {
+static int parse_machine_entry(LPINF_SECTION hSection, int start_index, int line_count, MachineEntry* entry) {
     int i;
     char line_copy[512];
     char *first_quote, *second_quote, *third_quote, *fourth_quote;
@@ -100,51 +100,49 @@ static int parse_machine_entry(char far * far *lines, int start_index, int line_
     char near_id[100];
     int field_index;
     unsigned int line_len;
-    
+    LPCSTR far_line;
+
     /* Initialize entry */
     memset(entry, 0, sizeof(MachineEntry));
     field_index = 0;
-    
+
     for (i = start_index; i < line_count; i++) {
-        if (!lines[i]) continue;
-        
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) continue;
+
         /* Safely copy far string to near buffer */
-        line_len = _fstrlen(lines[i]);
+        line_len = _fstrlen(far_line);
         if (line_len >= sizeof(line_copy)) {
             line_len = sizeof(line_copy) - 1;
         }
-        _fstrncpy(line_copy, lines[i], line_len);
+        _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
-        
+
         /* Skip empty lines and comments */
         temp = line_copy;
         while (*temp && isspace((unsigned char)*temp)) temp++;
         if (*temp == '\0' || *temp == ';') continue;
-        
+
         /* Check if this line starts a new machine entry */
         if (is_machine_start_line(temp)) {
             if (found_machine) {
                 /* We found a new machine, return current index */
                 return i;
             }
-            
+
             /* Parse machine description and ID */
             first_quote = temp;
             second_quote = strchr(first_quote + 1, '"');
-            
             if (second_quote != NULL) {
                 /* Look for comma after second quote */
                 comma_pos = second_quote + 1;
                 while (*comma_pos && isspace((unsigned char)*comma_pos)) comma_pos++;
-                
                 if (*comma_pos == ',') {
                     /* Now look for third quote (start of ID) */
                     third_quote = comma_pos + 1;
                     while (*third_quote && isspace((unsigned char)*third_quote)) third_quote++;
-                    
                     if (*third_quote == '"') {
                         fourth_quote = strchr(third_quote + 1, '"');
-                        
                         if (fourth_quote != NULL) {
                             /* We have a valid machine description line */
                             desc_len = second_quote - (first_quote + 1);
@@ -152,31 +150,30 @@ static int parse_machine_entry(char far * far *lines, int start_index, int line_
                                 strncpy(near_desc, first_quote + 1, desc_len);
                                 near_desc[desc_len] = '\0';
                                 trim_string(near_desc);
-                                
+
                                 /* Allocate far memory for description */
                                 entry->description = (char far*)_fmalloc(strlen(near_desc) + 1);
                                 if (entry->description) {
                                     _fstrcpy(entry->description, near_desc);
                                 }
                             }
-                            
+
                             /* Extract machine ID */
                             id_len = fourth_quote - (third_quote + 1);
                             if (id_len > 0 && id_len < (int)sizeof(near_id)) {
                                 strncpy(near_id, third_quote + 1, id_len);
                                 near_id[id_len] = '\0';
                                 trim_string(near_id);
-                                
+
                                 /* Allocate far memory for machine ID */
                                 entry->machine_id = (char far*)_fmalloc(strlen(near_id) + 1);
                                 if (entry->machine_id) {
                                     _fstrcpy(entry->machine_id, near_id);
                                 }
                             }
-                            
+
                             log_message("parse_machine_entry: Found machine '%s' with ID '%s'", 
                                        near_desc, near_id);
-                            
                             found_machine = 1;
                             field_index = 0; /* Start with first field */
                             continue; /* Move to next line for field data */
@@ -187,37 +184,37 @@ static int parse_machine_entry(char far * far *lines, int start_index, int line_
         } else if (found_machine) {
             /* This is a continuation line for current machine configuration */
             temp = line_copy;
-            
+
             /* Skip empty lines and comments in continuation */
             while (*temp && isspace((unsigned char)*temp)) temp++;
             if (*temp == '\0' || *temp == ';') continue;
-            
+
             /* Remove comments from continuation lines */
             comment_pos = strchr(temp, ';');
             if (comment_pos) *comment_pos = '\0';
-            
+
             /* Re-trim after comment removal */
             temp = line_copy;
             while (*temp && isspace((unsigned char)*temp)) temp++;
             if (*temp == '\0') continue;
-            
+
             /* Trim the line */
             end_ptr = temp + strlen(temp) - 1;
             while (end_ptr > temp && isspace((unsigned char)*end_ptr)) {
                 *end_ptr = '\0';
                 end_ptr--;
             }
-            
+
             /* Skip if empty after trimming */
             if (strlen(temp) == 0) continue;
-            
+
             /* Trim quotes if present */
             trim_string(temp);
-            
+
             if (strlen(temp) > 0) {
                 char far *far_value;
                 unsigned int temp_len = strlen(temp);
-                
+
                 /* Allocate far memory for the value */
                 far_value = (char far*)_fmalloc(temp_len + 1);
                 if (!far_value) {
@@ -225,7 +222,7 @@ static int parse_machine_entry(char far * far *lines, int start_index, int line_
                     continue;
                 }
                 _fstrcpy(far_value, temp);
-                
+
                 /* Direct assignment to MachineEntry fields based on field index */
                 switch (field_index) {
                     case 0: /* system_drv */
@@ -285,7 +282,7 @@ static int parse_machine_entry(char far * far *lines, int start_index, int line_
             }
         }
     }
-    
+
     return line_count; /* Reached end of section */
 }
 
@@ -391,7 +388,7 @@ static void parse_disks_section(void) {
 
 /* FIXED: Parse machine section with proper continuation line handling */
 void parse_machine_section(void) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
     int line_count;
     int i;
     int j;
@@ -401,33 +398,34 @@ void parse_machine_section(void) {
     int next_index;
     char desc_buffer[256];
     char value_buffer[256];
-    
+
     log_message("parse_machine_section: Starting machine section parsing");
-    
+
     /* Initialize machine list */
     machine_list_init();
-    
-    /* Use inf_section_find to get machine section */
-    if (!inf_section_find("machine", &lines, &line_count)) {
+
+    /* Use InfFindSection to get machine section */
+    hSection = InfFindSection(g_hInf, "machine");
+    if (!hSection) {
         log_message("parse_machine_section: No [machine] section found");
         return;
     }
-    
+    line_count = InfGetLineCount(hSection);
     log_message("parse_machine_section: Found [machine] section with %d lines", line_count);
-    
+
     /* Parse machine entries */
     current_index = 0;
     while (current_index < line_count) {
         /* Initialize temp_entry for each machine */
         memset(&temp_entry, 0, sizeof(MachineEntry));
-        
-        next_index = parse_machine_entry(lines, current_index, line_count, &temp_entry);
-        
+
+        next_index = parse_machine_entry(hSection, current_index, line_count, &temp_entry);
+
         if (temp_entry.description != NULL) {
             /* Add to machine list */
             machine_list_add(&temp_entry);
             machine_count++;
-            
+
             /* Convert far string to near for logging */
             if (temp_entry.description) {
                 unsigned int desc_len = _fstrlen(temp_entry.description);
@@ -439,8 +437,7 @@ void parse_machine_section(void) {
             } else {
                 strcpy(desc_buffer, "NULL");
             }
-            
-            log_message("parse_machine_section: Successfully added machine %d: '%s'", 
+            log_message("parse_machine_section: Successfully added machine %d: '%s'",
                        machine_count, desc_buffer);
         } else {
             log_message("parse_machine_section: No machine found at index %d", current_index);
@@ -449,7 +446,7 @@ void parse_machine_section(void) {
                 break;
             }
         }
-        
+
         if (next_index <= current_index) {
             /* No progress made, break to avoid infinite loop */
             log_message("parse_machine_section: No progress, breaking loop at index %d", current_index);
@@ -457,17 +454,11 @@ void parse_machine_section(void) {
         }
         current_index = next_index;
     }
-    
-    _ffree(lines);
-    
-    /* Remove machine section after parsing to free memory */
-    inf_section_remove("machine");
-    log_message("parse_machine_section: Machine section removed after processing");
-    
+
     /* Log parsing results */
-    log_message("parse_machine_section: Machine section parsing completed, found %d entries", 
+    log_message("parse_machine_section: Machine section parsing completed, found %d entries",
                machine_list_count());
-    
+
     /* Log full details of each machine entry */
     for (i = 0; i < machine_list_count(); i++) {
         MachineEntry* entry = machine_list_get(i);
@@ -483,9 +474,8 @@ void parse_machine_section(void) {
             } else {
                 strcpy(desc_buffer, "NULL");
             }
-            
             log_message("  Machine %d: '%s'", i, desc_buffer);
-            
+
             /* Log all fields */
             if (entry->machine_id) {
                 unsigned int len = _fstrlen(entry->machine_id);
@@ -496,7 +486,6 @@ void parse_machine_section(void) {
             } else {
                 log_message("    machine_id: NULL");
             }
-            
             if (entry->system_drv) {
                 unsigned int len = _fstrlen(entry->system_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
@@ -506,7 +495,6 @@ void parse_machine_section(void) {
             } else {
                 log_message("    system_drv: NULL");
             }
-            
             if (entry->kbd_drv) {
                 unsigned int len = _fstrlen(entry->kbd_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
@@ -516,7 +504,6 @@ void parse_machine_section(void) {
             } else {
                 log_message("    kbd_drv: NULL");
             }
-            
             if (entry->kbd_type) {
                 unsigned int len = _fstrlen(entry->kbd_type);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
@@ -526,7 +513,6 @@ void parse_machine_section(void) {
             } else {
                 log_message("    kbd_type: NULL");
             }
-            
             if (entry->mouse_drv) {
                 unsigned int len = _fstrlen(entry->mouse_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
@@ -536,7 +522,6 @@ void parse_machine_section(void) {
             } else {
                 log_message("    mouse_drv: NULL");
             }
-            
             if (entry->disp_drv) {
                 unsigned int len = _fstrlen(entry->disp_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
@@ -546,7 +531,6 @@ void parse_machine_section(void) {
             } else {
                 log_message("    disp_drv: NULL");
             }
-            
             if (entry->sound_drv) {
                 unsigned int len = _fstrlen(entry->sound_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
@@ -556,7 +540,6 @@ void parse_machine_section(void) {
             } else {
                 log_message("    sound_drv: NULL");
             }
-            
             if (entry->comm_drv) {
                 unsigned int len = _fstrlen(entry->comm_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
@@ -566,7 +549,6 @@ void parse_machine_section(void) {
             } else {
                 log_message("    comm_drv: NULL");
             }
-            
             if (entry->himem_switch) {
                 unsigned int len = _fstrlen(entry->himem_switch);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
@@ -576,7 +558,6 @@ void parse_machine_section(void) {
             } else {
                 log_message("    himem_switch: NULL");
             }
-            
             if (entry->ebios) {
                 unsigned int len = _fstrlen(entry->ebios);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
@@ -586,7 +567,6 @@ void parse_machine_section(void) {
             } else {
                 log_message("    ebios: NULL");
             }
-            
             /* Cookies */
             log_message("    cookies: %d entries", entry->cookie_count);
             for (j = 0; j < entry->cookie_count; j++) {
