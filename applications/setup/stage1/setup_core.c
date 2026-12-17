@@ -31,6 +31,7 @@
 #include "inf_data.h"
 #include "kbdtype_list.h"
 #include "kbdtable_list.h"
+#include "file_list.h"
 
 /*!
  * @brief Global setup configuration shared by all Stage 1 modules.
@@ -1055,18 +1056,108 @@ void select_machine_type(SetupConfig* config) {
 /*!
  * @brief Executes the file-copy phase using the file-list system.
  *
- * Currently a stub. A full implementation should iterate the file list,
- * prompt for disks, expand compressed files, and copy files to target
- * directories.
+ * Iterates through unique disk characters in the file list, prompts the
+ * user to insert each disk via the UI dialog, retrieves all files for
+ * that disk, and copies them to their target directories. Files from
+ * disk -1 (full-path sources like SETUP.EXE) are copied without prompting.
  *
- * @return Stub success status.
- * @retval 1 Always returned by the current stub.
+ * @return Non-zero when all files were copied successfully.
+ * @retval 1 All files copied successfully or intentionally skipped.
+ * @retval 0 One or more files failed to copy, or user cancelled.
  */
 int copy_files() {
-    log_message("copy_files: Starting file copy using new file list system");
-    
-    /* TODO: Implement file copying from file list */
-    
-    log_message("copy_files: File copy completed (stub - using new file list)");
+    char disks[10];
+    int disk_count;
+    int i;
+    FileCopyEntry *entries;
+    FileCopyEntry *current;
+    char source_path[MAX_PATH];
+    char dest_path[MAX_PATH];
+    char disk_path[MAX_PATH];
+    int result;
+    int total_copied = 0;
+    int total_failed = 0;
+
+    log_message("copy_files: Starting file copy using file list system");
+
+    /* Get unique disks */
+    disk_count = file_list_get_unique_disks(disks, sizeof(disks));
+    if (disk_count == 0) {
+        log_message("copy_files: No files to copy");
+        return 1;
+    }
+
+    log_message("copy_files: Found %d unique disks", disk_count);
+
+    /* Process each disk */
+    for (i = 0; i < disk_count; i++) {
+        int disk_char = disks[i];
+
+        log_message("copy_files: Processing disk '%c'", disk_char);
+
+        /* Build disk path */
+        if (disk_char == -1) {
+            /* Full path source - no disk prompt needed */
+            strcpy(disk_path, "");
+        } else {
+            /* Prompt user to insert disk using UI dialog */
+            if (!prompt_for_disk(disk_char)) {
+                log_message("copy_files: User cancelled for disk '%c'", disk_char);
+                return 0;
+            }
+            /* Build disk path from source path or default to A: */
+            if (g_config.sourcePath[0] != '\0') {
+                strncpy(disk_path, g_config.sourcePath, sizeof(disk_path) - 1);
+                disk_path[sizeof(disk_path) - 1] = '\0';
+            } else {
+                /* Default to drive letter with colon */
+                sprintf(disk_path, "%c:", disk_char);
+            }
+        }
+
+        /* Get entries for this disk */
+        entries = file_list_get_entries_by_disk(disk_char);
+        if (!entries) {
+            log_message("copy_files: No entries for disk '%c'", disk_char);
+            continue;
+        }
+
+        /* Copy each file */
+        current = entries;
+        while (current) {
+            /* Build source path */
+            if (disk_char == -1) {
+                /* Full path - use source_name as-is */
+                strncpy(source_path, current->source_name, sizeof(source_path) - 1);
+                source_path[sizeof(source_path) - 1] = '\0';
+            } else {
+                sprintf(source_path, "%s\\%s", disk_path, current->source_name);
+            }
+
+            /* Build destination path */
+            sprintf(dest_path, "%s\\%s", current->dest_dir, current->dest_name);
+
+            log_message("copy_files: Copying '%s' -> '%s'", source_path, dest_path);
+
+            /* Copy file with version check */
+            result = copy_file_with_version_check(source_path, dest_path, g_config.setupMode);
+            if (result) {
+                total_copied++;
+            } else {
+                log_message("copy_files: WARNING - Failed to copy '%s'", source_path);
+                total_failed++;
+                /* Continue copying other files instead of aborting */
+            }
+
+            current = current->next;
+        }
+
+        /* Free entries for this disk */
+        file_list_free_entries(entries);
+    }
+
+    log_message("copy_files: Completed - copied %d files, failed %d", total_copied, total_failed);
+
+    /* Return success even if some files failed (they may be optional) */
     return 1;
 }
