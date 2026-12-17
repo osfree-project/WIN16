@@ -20,13 +20,14 @@
 #include "kbdtable_list.h"
 #include "language_list.h"
 #include "network_list.h"
+#include "inf_data.h"
 
 /*!
- * @brief Language code returned by get_current_language().
+ * @brief Fallback language code used when [data].deflang is absent.
  *
- * Holds the currently selected setup language as a three-letter code.
- * Fixed to "usa" at initialization; the language selection UI is not
- * implemented yet, so the value never changes at run time.
+ * Holds a three-letter setup language code. Consulted only when the
+ * parsed [data] section supplies no deflang value; the language
+ * selection UI is not implemented yet.
  */
 static char current_language[MAX_LANGUAGE_LENGTH] = "usa";
 
@@ -167,16 +168,33 @@ int get_int(const char* section, const char* key, int default_value) {
     return default_value;
 }
 
-/*! @brief Return a malloc'd copy of the current language code (static
- *  "usa" placeholder; the language selection is not wired to the UI yet).
- *  @return malloc'd copy of current_language; caller frees.
+/*! @brief Return a malloc'd copy of the active setup language code.
+ *
+ * Prefers deflang from the parsed [data] section; falls back to the
+ * built-in current_language when [data] supplies no value. The language
+ * selection UI is not wired yet, so no other source overrides it.
+ *
+ * @return malloc'd copy of the language code; caller frees.
  */
 char* get_current_language(void) {
     char* result;
-    
-    result = (char*)malloc(strlen(current_language) + 1);
+    char near_lang[MAX_LANGUAGE_LENGTH];
+    unsigned int len;
+    const char* source;
+
+    if (g_data.deflang && g_data.deflang[0] != '\0') {
+        len = _fstrlen(g_data.deflang);
+        if (len >= sizeof(near_lang)) len = sizeof(near_lang) - 1;
+        _fstrncpy(near_lang, g_data.deflang, len);
+        near_lang[len] = '\0';
+        source = near_lang;
+    } else {
+        source = current_language;
+    }
+
+    result = (char*)malloc(strlen(source) + 1);
     if (result) {
-        strcpy(result, current_language);
+        strcpy(result, source);
     }
     return result;
 }
@@ -199,6 +217,7 @@ void free_resources(void)
     kbdtable_list_free();
     language_list_free();
     network_list_free();
+    InfFreeDataEntry(&g_data);
 }
 
 /*! @brief Private-profile integer wrapper: get_int semantics over the

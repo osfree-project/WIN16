@@ -27,7 +27,8 @@
 #include "resources.h"
 #include "log.h"
 #include "dialog.h"
-#include "machine_list.h"  /* Use machine_list directly */
+#include "machine_list.h"
+#include "inf_data.h"
 
 /*!
  * @brief Global setup configuration shared by all Stage 1 modules.
@@ -391,24 +392,37 @@ void setup_directories() {
 /*!
  * @brief Detects whether Setup is performing a new installation or upgrade.
  *
- * If the Windows directory contains WIN.COM or WIN.INI, sets setupMode
- * to upgrade; otherwise sets it to new installation.
+ * Looks for the startup program named by [data].startup, then for WIN.INI,
+ * inside the target Windows directory. Sets setupMode to upgrade when
+ * either is present, otherwise to new installation. Falls back to WIN.COM
+ * when [data] supplies no startup value.
  */
 void detect_setup_mode() {
     char win_com_path[80];
     char win_ini_path[80];
-    
+    char near_startup[80];
+    unsigned int len;
+
     log_message("Checking setup mode for directory: %s", g_config.windowsDir);
-    
+
+    if (g_data.startup && g_data.startup[0] != '\0') {
+        len = _fstrlen(g_data.startup);
+        if (len >= sizeof(near_startup)) len = sizeof(near_startup) - 1;
+        _fstrncpy(near_startup, g_data.startup, len);
+        near_startup[len] = '\0';
+    } else {
+        strcpy(near_startup, "WIN.COM");
+    }
+
     if (file_exists(g_config.windowsDir)) {
         /* Check for WIN.COM first */
-        sprintf(win_com_path, "%s\\WIN.COM", g_config.windowsDir);
+        sprintf(win_com_path, "%s\\%s", g_config.windowsDir, near_startup);
         if (file_exists(win_com_path)) {
             g_config.setupMode = 1; /* Upgrade mode */
             log_message("Setup mode: Upgrade (WIN.COM exists)");
             return;
         }
-        
+
         /* Also check for WIN.INI as backup */
         sprintf(win_ini_path, "%s\\WIN.INI", g_config.windowsDir);
         if (file_exists(win_ini_path)) {
@@ -416,7 +430,7 @@ void detect_setup_mode() {
             log_message("Setup mode: Upgrade (WIN.INI exists)");
             return;
         }
-        
+
         /* Directory exists but no Janus files found */
         g_config.setupMode = 0; /* New installation */
         log_message("Setup mode: New installation (Janus directory exists but no Janus files found)");
@@ -429,30 +443,40 @@ void detect_setup_mode() {
 /*!
  * @brief Verifies that the target drive has sufficient free space.
  *
- * For new installations, reads the required space from the [data]
- * section using the CPU-specific neededspace key. For upgrades, uses
- * built-in defaults. Terminates the program with exit(1) when there is
- * not enough space.
+ * Reads the requirement from the parsed [data] section: neededspaceNet for
+ * network or administrative setup, otherwise neededspace386 / neededspace286
+ * by CPU type. Upgrade mode uses reduced built-in requirements. When [data]
+ * supplies no value, falls back to built-in defaults. Terminates the program
+ * with exit(1) when there is not enough space.
  *
  * @note Does not return when the disk-space requirement is not met.
  */
 void check_disk_space() {
     long requiredSpace = 0;
     long freeSpace = get_free_disk_space(g_config.windowsDir);
-    char *minSpaceKey;
-    char *minSpace;
 
-    if (g_config.setupMode == 0) {
+    log_message("Checking setup mode for directory: %s", g_config.windowsDir);
+
+    if (g_config.network_setup || g_config.admin_setup) {
+        requiredSpace = g_data.neededspace_net;
+        if (requiredSpace == 0) {
+            requiredSpace = 200000;
+        }
+    } else if (g_config.setupMode == 0) {
         switch (g_config.cpu_type) {
             case 2: /* CPU_386 */
-                minSpaceKey = "neededspace386";
+                requiredSpace = g_data.neededspace386;
+                if (requiredSpace == 0) {
+                    requiredSpace = 6300000;
+                }
                 break;
             case 1: /* CPU_286 */
-                minSpaceKey = "neededspace286";
-                break;
             case 0: /* CPU_8086 */
             default:
-                minSpaceKey = "neededspace286";
+                requiredSpace = g_data.neededspace286;
+                if (requiredSpace == 0) {
+                    requiredSpace = 4500000;
+                }
                 break;
         }
     } else {
@@ -470,39 +494,17 @@ void check_disk_space() {
         }
     }
 
-    if (g_config.setupMode == 0) {
-        minSpace = get_string_default("data", minSpaceKey, NULL);
-        if (minSpace) {
-            requiredSpace = atol(minSpace);
-            free(minSpace);
-        } else {
-            switch (g_config.cpu_type) {
-                case 2: /* CPU_386 */
-                    requiredSpace = 6300000;
-                    break;
-                case 1: /* CPU_286 */
-                    requiredSpace = 4500000;
-                    break;
-                case 0: /* CPU_8086 */
-                default:
-                    requiredSpace = 4500000;
-                    break;
-            }
-        }
-    }
-
     log_message("Disk space check - Required: %ld, Available: %ld", requiredSpace, freeSpace);
 
     if (freeSpace < requiredSpace) {
         char message[100];
-        sprintf(message, "Insufficient disk space. Required: %ld, Available: %ld", 
+        sprintf(message, "Insufficient disk space. Required: %ld, Available: %ld",
                 requiredSpace, freeSpace);
         display_message(message);
         log_message("Fatal: %s", message);
         exit(1);
     }
 }
-
 /*!
  * @brief Creates initial WIN.INI and SYSTEM.INI files for a new installation.
  *

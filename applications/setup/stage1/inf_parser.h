@@ -20,5 +20,7 @@ void parse_mouse_section(void);
 void parse_kbdtype_section(void);
 void parse_language_section(void);
 void parse_network_section(void);
+void parse_data_section(void);
+void apply_data_defaults(void);
 
 #endif

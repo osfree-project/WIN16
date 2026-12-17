@@ -21,6 +21,7 @@
 #include "dialog.h"
 #include "screens.h"
 #include "inf_parser.h"
+#include "inf_data.h"
 
 /*!
  * @brief Launches Stage 2 of the setup process (Janus environment).
@@ -38,9 +39,21 @@
 int launch_stage2() 
 {
     char win_com_path[MAX_PATH];
+    char near_startup[MAX_PATH];
+    unsigned int len;
+
+    /* Take the startup program name from [data], fall back to WIN.COM */
+    if (g_data.startup && g_data.startup[0] != '\0') {
+        len = _fstrlen(g_data.startup);
+        if (len >= sizeof(near_startup)) len = sizeof(near_startup) - 1;
+        _fstrncpy(near_startup, g_data.startup, len);
+        near_startup[len] = '\0';
+    } else {
+        strcpy(near_startup, "WIN.COM");
+    }
 
     /* Only try to launch Janus, not setup again */
-    sprintf(win_com_path, "%s\\WIN.COM", g_config.windowsDir);
+    sprintf(win_com_path, "%s\\%s", g_config.windowsDir, near_startup);
 
     if (file_exists(win_com_path)) {
         log_message("Launching " PRODUCT_NAME ": %s", win_com_path);

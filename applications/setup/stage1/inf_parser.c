@@ -15,6 +15,12 @@
 #include "kbdtable_list.h"
 #include "language_list.h"
 #include "network_list.h"
+#include "inf_data.h"
+
+/*!
+ * @brief Global parsed contents of the [data] section, zero-initialised.
+ */
+DATA_ENTRY g_data = {0};
 
 void remove_disk_prefix(char *filename) {
     char *colon_pos = strchr(filename, ':');
@@ -1297,11 +1303,100 @@ void parse_network_section(void) {
     log_message("parse_network_section: Network section parsing completed, found %d entries", network_list_count());
 }
 
+/*!
+ * @brief Parses the [data] section into the global g_data structure.
+ *
+ * Releases any previous contents, then feeds every section line to
+ * InfParseDataLine(). Indented comment lines and orphan comment
+ * continuations are rejected by the parser, so the inflated line count
+ * reported by InfGetLineCount() does not affect the result.
+ */
+void parse_data_section(void) {
+    LPINF_SECTION hSection;
+    LPCSTR far_line;
+    int line_count;
+    int i;
+    int applied;
+
+    log_message("parse_data_section: Starting data section parsing");
+
+    InfFreeDataEntry(&g_data);
+
+    hSection = InfFindSection(g_hInf, "data");
+    if (!hSection) {
+        log_message("parse_data_section: No [data] section found");
+        return;
+    }
+    line_count = InfGetLineCount(hSection);
+    log_message("parse_data_section: Found [data] section with %d lines", line_count);
+
+    applied = 0;
+    for (i = 0; i < line_count; i++) {
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) continue;
+        if (InfParseDataLine(far_line, &g_data)) {
+            applied++;
+        }
+    }
+
+    log_message("parse_data_section: Applied %d keys", applied);
+    log_message("  neededspace386: %ld", g_data.neededspace386);
+    log_message("  neededspace286: %ld", g_data.neededspace286);
+    log_message("  neededspaceNet: %ld", g_data.neededspace_net);
+    log_message("  defxlat: %d", g_data.defxlat);
+    log_message("  startup: '%Fs'", g_data.startup ? g_data.startup : "");
+    log_message("  defdir: '%Fs'", g_data.defdir ? g_data.defdir : "");
+    log_message("  shortname: '%Fs'", g_data.shortname ? g_data.shortname : "");
+    log_message("  welcome: '%Fs'", g_data.welcome ? g_data.welcome : "");
+    log_message("  deflang: '%Fs'", g_data.deflang ? g_data.deflang : "");
+    log_message("  defkeydll: '%Fs'", g_data.defkeydll ? g_data.defkeydll : "");
+    log_message("  exec: '%Fs'", g_data.exec ? g_data.exec : "");
+    log_message("  execcmd: '%Fs'", g_data.execcmd ? g_data.execcmd : "");
+    log_message("  2xlogodata: disk %d, file '%Fs'",
+                g_data.logodata_2x_disk,
+                g_data.logodata_2x_file ? g_data.logodata_2x_file : "");
+    log_message("  readme: '%Fs'", g_data.readme ? g_data.readme : "");
+    log_message("parse_data_section: Data section parsing completed");
+}
+
+/*!
+ * @brief Applies [data] defaults to the global setup configuration.
+ *
+ * Copies defdir into windowsDir and derives systemDir and tempDir from it.
+ * Must run after parse_data_section() and before setup_directory_menu(),
+ * so the INF value becomes the default the user is offered. The drive-letter
+ * colon in defdir is preserved; remove_disk_prefix() is deliberately not used.
+ */
+void apply_data_defaults(void) {
+    char near_dir[MAX_PATH];
+    unsigned int len;
+
+    if (!g_data.defdir) {
+        log_message("apply_data_defaults: No defdir, keeping built-in defaults");
+        return;
+    }
+
+    len = _fstrlen(g_data.defdir);
+    if (len >= sizeof(near_dir)) len = sizeof(near_dir) - 1;
+    _fstrncpy(near_dir, g_data.defdir, len);
+    near_dir[len] = '\0';
+
+    strcpy(g_config.windowsDir, near_dir);
+    sprintf(g_config.systemDir, "%s\\SYSTEM", g_config.windowsDir);
+    sprintf(g_config.tempDir, "%s\\TEMP", g_config.windowsDir);
+
+    log_message("apply_data_defaults: windowsDir = %s", g_config.windowsDir);
+}
+
 /* UPDATED: Preparse INF file function - added parse_network_section call */
 void preparse_inf_file() {
     log_message("preparse_inf_file: Starting INF file pre-parsing");
     
     log_message("preparse_inf_file: Using INF file: %s", g_config.inf_filename);
+
+    /* Parse data section first - other stages depend on its defaults */
+    parse_data_section();
+    apply_data_defaults();
     
     /* Parse disks section */
     parse_disks_section();
@@ -1505,6 +1600,8 @@ void add_section_files(const char* section_name, const char* dest_dir) {
         log_message("add_section_files: Warning: [%s] section not found in INF file", section_name);
     }
 }
+
+
 
 void parse_inf_file() {
     log_message("parse_inf_file: Starting INF file parsing");
