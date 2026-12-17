@@ -54,7 +54,7 @@ void setup_welcome(void) {
     draw_standard_header();
     
     put_string_at(6, 4, "Welcome to Setup.", (MAIN_BG << 4) | WHITE);
-    put_string_at(6, 6, "The Setup program for " PRODUCT_NAME " " PRODUCT_VERSION " prepares " PRODUCT_NAME, (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(6, 6, "The Setup program for " VENDOR_NAME " " PRODUCT_NAME " " PRODUCT_VERSION " prepares " PRODUCT_NAME, (MAIN_BG << 4) | MAIN_FG);
     put_string_at(6, 7, "to run on your computer. Each Setup screen has basic instructions for", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(6, 8, "completing a step of the installation. If you want additional", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(6, 9, "information and instructions about a screen or option, please press", (MAIN_BG << 4) | MAIN_FG);
