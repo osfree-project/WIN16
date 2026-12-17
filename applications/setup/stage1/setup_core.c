@@ -29,6 +29,8 @@
 #include "dialog.h"
 #include "machine_list.h"
 #include "inf_data.h"
+#include "kbdtype_list.h"
+#include "kbdtable_list.h"
 
 /*!
  * @brief Global setup configuration shared by all Stage 1 modules.
@@ -505,23 +507,110 @@ void check_disk_space() {
         exit(1);
     }
 }
+
+/*!
+ * @brief Resolves the keyboard layout DLL required by the current setup.
+ *
+ * Walks the chain machine.kbd_type -> [keyboard.types] table reference ->
+ * [keyboard.tables] DLL filename. When no machine is selected or its type
+ * carries no reference, falls back to the default key from [data].defkeydll.
+ * The source disk prefix retained by the table list is stripped from the
+ * resulting filename.
+ *
+ * @param[out] buffer  Receives the DLL filename when one is required.
+ * @param[in]  bufsize Capacity of @p buffer in bytes.
+ * @return Non-zero when a layout DLL is required, zero otherwise.
+ * @retval 1 A DLL filename was copied into @p buffer.
+ * @retval 0 No layout DLL is required, or the chain could not be resolved.
+ */
+static int resolve_keyboard_dll(char *buffer, int bufsize) {
+    MachineEntry *machine_entry;
+    KbdTypeEntry *type_entry;
+    KbdTableEntry *table_entry;
+    char near_type[100];
+    char near_ref[100];
+    char near_dll[100];
+    const char *table_ref;
+    unsigned int len;
+
+    if (!buffer || bufsize <= 0) {
+        return 0;
+    }
+    buffer[0] = '\0';
+
+    /* Start from the default keyboard table key declared in [data] */
+    table_ref = NULL;
+    if (g_data.defkeydll && g_data.defkeydll[0] != '\0') {
+        len = _fstrlen(g_data.defkeydll);
+        if (len >= sizeof(near_ref)) len = sizeof(near_ref) - 1;
+        _fstrncpy(near_ref, g_data.defkeydll, len);
+        near_ref[len] = '\0';
+        table_ref = near_ref;
+    }
+
+    /* Prefer the table reference attached to the selected machine type */
+    machine_entry = machine_list_get(g_config.selected_machine);
+    if (machine_entry && machine_entry->kbd_type) {
+        len = _fstrlen(machine_entry->kbd_type);
+        if (len >= sizeof(near_type)) len = sizeof(near_type) - 1;
+        _fstrncpy(near_type, machine_entry->kbd_type, len);
+        near_type[len] = '\0';
+
+        type_entry = kbdtype_list_find(near_type);
+        if (type_entry && type_entry->dll) {
+            len = _fstrlen(type_entry->dll);
+            if (len >= sizeof(near_ref)) len = sizeof(near_ref) - 1;
+            _fstrncpy(near_ref, type_entry->dll, len);
+            near_ref[len] = '\0';
+            table_ref = near_ref;
+        }
+    }
+
+    if (!table_ref || table_ref[0] == '\0') {
+        return 0;
+    }
+
+    table_entry = kbdtable_list_find(table_ref);
+    if (!table_entry || !table_entry->dll) {
+        return 0;
+    }
+
+    len = _fstrlen(table_entry->dll);
+    if (len >= sizeof(near_dll)) len = sizeof(near_dll) - 1;
+    _fstrncpy(near_dll, table_entry->dll, len);
+    near_dll[len] = '\0';
+
+    /* The table list stores the filename with its source disk prefix */
+    remove_disk_prefix(near_dll);
+    if (near_dll[0] == '\0') {
+        return 0;
+    }
+
+    strncpy(buffer, near_dll, bufsize - 1);
+    buffer[bufsize - 1] = '\0';
+    return 1;
+}
+
 /*!
  * @brief Creates initial WIN.INI and SYSTEM.INI files for a new installation.
  *
  * Skipped in upgrade mode. SYSTEM.INI driver and font entries are chosen
- * from the detected CPU type.
+ * from the detected CPU type. The keyboard layout DLL, when required by
+ * the selected machine type or by [data].defkeydll, is written as an
+ * additional keyboard.dll entry.
  */
 void setup_configuration() {
     char wininiPath[80];
     char systeminiPath[80];
+    char kbd_dll_name[80];
     FILE *winini, *systemini;
-    
+
     /* Only create configuration files for new installations */
     if (g_config.setupMode == 1) {
         log_message("Skipping configuration file creation for upgrade mode");
         return;
     }
-    
+
     sprintf(wininiPath, "%s\\WIN.INI", g_config.windowsDir);
     winini = fopen(wininiPath, "w");
     if (winini) {
@@ -543,14 +632,14 @@ void setup_configuration() {
     } else {
         log_message("Error: Cannot create WIN.INI");
     }
-    
+
     sprintf(systeminiPath, "%s\\SYSTEM.INI", g_config.windowsDir);
     systemini = fopen(systeminiPath, "w");
     if (systemini) {
         log_message("Creating SYSTEM.INI");
         fprintf(systemini, "[boot]\n");
         fprintf(systemini, "shell=progman.exe\n");
-        
+
         switch (g_config.cpu_type) {
             case 2: /* CPU_386 */
                 fprintf(systemini, "display.drv=vga.drv\n");
@@ -578,6 +667,14 @@ void setup_configuration() {
                 fprintf(systemini, "oemfonts.fon=egaoem.fon\n");
                 break;
         }
+
+        if (resolve_keyboard_dll(kbd_dll_name, sizeof(kbd_dll_name))) {
+            fprintf(systemini, "keyboard.dll=%s\n", kbd_dll_name);
+            log_message("SYSTEM.INI: keyboard.dll=%s", kbd_dll_name);
+        } else {
+            log_message("SYSTEM.INI: no keyboard.dll required");
+        }
+
         fclose(systemini);
     } else {
         log_message("Error: Cannot create SYSTEM.INI");
