@@ -87,6 +87,7 @@ void disk_list_add(int disk, const char* path, const char* label, const char* ta
  *
  * @param[in] disk Disk identifier character to search for.
  * @return Pointer to the first matching DiskInfo, or NULL when absent.
+ * @retval NULL No entry with the given disk identifier was found in the list.
  */
 DiskInfo* disk_list_find(int disk) {
     DiskInfo *current = disk_list_head;
@@ -138,6 +139,7 @@ void disk_list_free_all(void) {
  *
  * @param[in] disk Disk identifier character.
  * @return malloc'd near string, or NULL.
+ * @retval NULL The disk is not registered or its path field is NULL.
  */
 char* get_disk_path(int disk) {
     DiskInfo* info;
@@ -164,6 +166,7 @@ char* get_disk_path(int disk) {
  *
  * @param[in] disk Disk identifier character.
  * @return malloc'd near string, or NULL.
+ * @retval NULL The disk is not registered or its label field is NULL.
  */
 char* get_disk_label(int disk) {
     DiskInfo* info;
@@ -190,6 +193,7 @@ char* get_disk_label(int disk) {
  *
  * @param[in] disk Disk identifier character.
  * @return malloc'd near string, or NULL.
+ * @retval NULL The disk is not registered or its tag field is NULL.
  */
 char* get_disk_tag(int disk) {
     DiskInfo* info;
