@@ -779,7 +779,8 @@ void parse_display_section(void) {
 
 /* NEW: Parse mouse section with proper field extraction */
 void parse_mouse_section(void) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
+    LPCSTR far_line;
     int line_count;
     int i;
     char line_copy[512];
@@ -793,110 +794,86 @@ void parse_mouse_section(void) {
     char description[256];
     char vmd[100];
     char dos_driver[100];
-    
     log_message("parse_mouse_section: Starting mouse section parsing");
-    
-    if (!inf_section_find("pointing.device", &lines, &line_count)) {
+    hSection = InfFindSection(g_hInf, "pointing.device");
+    if (!hSection) {
         log_message("parse_mouse_section: No [pointing.device] section found");
         return;
     }
-    
+    line_count = InfGetLineCount(hSection);
     log_message("parse_mouse_section: Found [pointing.device] section with %d lines", line_count);
-    
     /* Initialize mouse list */
     mouse_list_init();
-    
     for (i = 0; i < line_count; i++) {
-        if (!lines[i]) continue;
-        
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) continue;
         /* Safely copy far string to near buffer */
-        line_len = _fstrlen(lines[i]);
+        line_len = _fstrlen(far_line);
         if (line_len >= sizeof(line_copy)) {
             line_len = sizeof(line_copy) - 1;
         }
-        _fstrncpy(line_copy, lines[i], line_len);
+        _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
-        
         log_message("parse_mouse_section: Processing line: '%s'", line_copy);
-        
         /* Skip empty lines and comments */
         temp = line_copy;
         while (*temp && isspace((unsigned char)*temp)) temp++;
         if (*temp == '\0' || *temp == ';') continue;
-        
         /* Find equal sign */
         equal_pos = strchr(temp, '=');
         if (!equal_pos) {
             log_message("parse_mouse_section: WARNING - no '=' found in line: %s", line_copy);
             continue;
         }
-        
         /* Extract mouse name (before '=') */
         *equal_pos = '\0';
         strncpy(mouse_name, temp, sizeof(mouse_name) - 1);
         mouse_name[sizeof(mouse_name) - 1] = '\0';
         trim_string(mouse_name);
-        
         /* Parse fields after '=' */
         temp = equal_pos + 1;
         while (*temp && isspace((unsigned char)*temp)) temp++;
-        
         /* Initialize fields */
         memset(fields, 0, sizeof(fields));
         field_count = parse_display_fields(temp, fields, 4);
-        
         if (field_count < 2) {
             log_message("parse_mouse_section: WARNING - expected at least 2 fields, got %d in line: %s", field_count, line_copy);
             continue;
         }
-        
         /* Process each field */
         driver_file[0] = '\0';
         description[0] = '\0';
         vmd[0] = '\0';
         dos_driver[0] = '\0';
-        
         /* Copy and trim each field */
         if (fields[0]) {
             strncpy(driver_file, fields[0], sizeof(driver_file) - 1);
             driver_file[sizeof(driver_file) - 1] = '\0';
             trim_string(driver_file);
         }
-        
         if (fields[1]) {
             strncpy(description, fields[1], sizeof(description) - 1);
             description[sizeof(description) - 1] = '\0';
             trim_string(description);
         }
-        
         if (fields[2]) {
             strncpy(vmd, fields[2], sizeof(vmd) - 1);
             vmd[sizeof(vmd) - 1] = '\0';
             trim_string(vmd);
         }
-        
         if (fields[3]) {
             strncpy(dos_driver, fields[3], sizeof(dos_driver) - 1);
             dos_driver[sizeof(dos_driver) - 1] = '\0';
             trim_string(dos_driver);
         }
-        
         log_message("parse_mouse_section: Parsed mouse '%s':", mouse_name);
         log_message("  driver_file: '%s'", driver_file);
         log_message("  description: '%s'", description);
         log_message("  vmd: '%s'", vmd);
         log_message("  dos_driver: '%s'", dos_driver);
-        
         /* Add to mouse list */
         mouse_list_add(mouse_name, driver_file, description, vmd, dos_driver);
     }
-    
-    _ffree(lines);
-    
-    /* Remove mouse section after parsing to free memory */
-    inf_section_remove("pointing.device");
-    log_message("parse_mouse_section: Mouse section removed after processing");
-    
     log_message("parse_mouse_section: Mouse section parsing completed, found %d entries", mouse_list_count());
 }
 
