@@ -620,7 +620,8 @@ static int parse_display_fields(char *line, char *fields[], int max_fields) {
 
 /* FIXED: Parse display section with proper field extraction and far pointers */
 void parse_display_section(void) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
+    LPCSTR far_line;
     int line_count;
     int i;
     char line_copy[512];
@@ -639,63 +640,65 @@ void parse_display_section(void) {
     char grabber_386[100];
     char ega_sys[100];
     char logo_data[100];
-    
+
     log_message("parse_display_section: Starting display section parsing");
-    
-    if (!inf_section_find("display", &lines, &line_count)) {
+
+    hSection = InfFindSection(g_hInf, "display");
+    if (!hSection) {
         log_message("parse_display_section: No [display] section found");
         return;
     }
-    
+    line_count = InfGetLineCount(hSection);
     log_message("parse_display_section: Found [display] section with %d lines", line_count);
-    
+
     /* Initialize display list */
     display_list_init();
-    
+
     for (i = 0; i < line_count; i++) {
-        if (!lines[i]) continue;
-        
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) continue;
+
         /* Safely copy far string to near buffer */
-        line_len = _fstrlen(lines[i]);
+        line_len = _fstrlen(far_line);
         if (line_len >= sizeof(line_copy)) {
             line_len = sizeof(line_copy) - 1;
         }
-        _fstrncpy(line_copy, lines[i], line_len);
+        _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
-        
+
         log_message("parse_display_section: Processing line: '%s'", line_copy);
-        
+
         /* Skip empty lines and comments */
         temp = line_copy;
         while (*temp && isspace((unsigned char)*temp)) temp++;
         if (*temp == '\0' || *temp == ';') continue;
-        
+
         /* Find equal sign */
         equal_pos = strchr(temp, '=');
         if (!equal_pos) {
             log_message("parse_display_section: WARNING - no '=' found in line: %s", line_copy);
             continue;
         }
-        
+
         /* Extract display name (before '=') */
         *equal_pos = '\0';
         strncpy(display_name, temp, sizeof(display_name) - 1);
         display_name[sizeof(display_name) - 1] = '\0';
         trim_string(display_name);
-        
+
         /* Parse fields after '=' */
         temp = equal_pos + 1;
         while (*temp && isspace((unsigned char)*temp)) temp++;
-        
+
         /* Initialize fields */
         memset(fields, 0, sizeof(fields));
         field_count = parse_display_fields(temp, fields, 9);
-        
+
         if (field_count < 9) {
             log_message("parse_display_section: WARNING - expected 9 fields, got %d in line: %s", field_count, line_copy);
             continue;
         }
-        
+
         /* Process each field */
         driver_file[0] = '\0';
         description[0] = '\0';
@@ -706,62 +709,54 @@ void parse_display_section(void) {
         grabber_386[0] = '\0';
         ega_sys[0] = '\0';
         logo_data[0] = '\0';
-        
+
         /* Copy and trim each field */
         if (fields[0]) {
             strncpy(driver_file, fields[0], sizeof(driver_file) - 1);
             driver_file[sizeof(driver_file) - 1] = '\0';
             trim_string(driver_file);
         }
-        
         if (fields[1]) {
             strncpy(description, fields[1], sizeof(description) - 1);
             description[sizeof(description) - 1] = '\0';
             trim_string(description);
         }
-        
         if (fields[2]) {
             strncpy(resolution, fields[2], sizeof(resolution) - 1);
             resolution[sizeof(resolution) - 1] = '\0';
             trim_string(resolution);
         }
-        
         if (fields[3]) {
             strncpy(grabber_286, fields[3], sizeof(grabber_286) - 1);
             grabber_286[sizeof(grabber_286) - 1] = '\0';
             trim_string(grabber_286);
         }
-        
         if (fields[4]) {
             strncpy(logo_code, fields[4], sizeof(logo_code) - 1);
             logo_code[sizeof(logo_code) - 1] = '\0';
             trim_string(logo_code);
         }
-        
         if (fields[5]) {
             strncpy(vdd_file, fields[5], sizeof(vdd_file) - 1);
             vdd_file[sizeof(vdd_file) - 1] = '\0';
             trim_string(vdd_file);
         }
-        
         if (fields[6]) {
             strncpy(grabber_386, fields[6], sizeof(grabber_386) - 1);
             grabber_386[sizeof(grabber_386) - 1] = '\0';
             trim_string(grabber_386);
         }
-        
         if (fields[7]) {
             strncpy(ega_sys, fields[7], sizeof(ega_sys) - 1);
             ega_sys[sizeof(ega_sys) - 1] = '\0';
             trim_string(ega_sys);
         }
-        
         if (fields[8]) {
             strncpy(logo_data, fields[8], sizeof(logo_data) - 1);
             logo_data[sizeof(logo_data) - 1] = '\0';
             trim_string(logo_data);
         }
-        
+
         log_message("parse_display_section: Parsed display '%s':", display_name);
         log_message("  driver_file: '%s'", driver_file);
         log_message("  description: '%s'", description);
@@ -772,19 +767,13 @@ void parse_display_section(void) {
         log_message("  grabber_386: '%s'", grabber_386);
         log_message("  ega_sys: '%s'", ega_sys);
         log_message("  logo_data: '%s'", logo_data);
-        
+
         /* Add to display list - now uses far pointers internally */
         display_list_add(display_name, driver_file, description, resolution,
-                       grabber_286, logo_code, vdd_file, grabber_386,
-                       ega_sys, logo_data);
+                        grabber_286, logo_code, vdd_file, grabber_386,
+                        ega_sys, logo_data);
     }
-    
-    _ffree(lines);
-    
-    /* Remove display section after parsing to free memory */
-    inf_section_remove("display");
-    log_message("parse_display_section: Display section removed after processing");
-    
+
     log_message("parse_display_section: Display section parsing completed");
 }
 
