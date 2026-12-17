@@ -250,8 +250,19 @@ int main(int argc, char *argv[])
     /* Detect hardware */
     if (!g_config.ignore_autodetect) 
     {
+        const char *machine_id;
         g_config.cpu_type = detect_cpu_type();
         log_message("Detected CPU type: %d", g_config.cpu_type);
+        
+        /* Auto-detect machine type */
+        machine_id = detect_machine_id();
+        g_config.selected_machine = machine_list_find_by_id(machine_id);
+        if (g_config.selected_machine < 0) {
+            /* Fallback to generic MS-DOS System (ID "1") */
+            g_config.selected_machine = machine_list_find_by_id("1");
+        }
+        log_message("Detected machine ID: %s, index: %d", 
+                    machine_id, g_config.selected_machine);
     }
     
     /* Display setup type menu */

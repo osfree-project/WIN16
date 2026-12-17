@@ -3,5 +3,6 @@
 
 int detect_cpu_type(void);
 long detect_memory(void);
+const char* detect_machine_id(void);
 
 #endif

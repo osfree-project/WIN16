@@ -161,6 +161,42 @@ static void free_machine_entry(MachineEntry* entry) {
 }
 
 /*!
+ * @brief Searches the list for a machine whose machine_id matches @p id.
+ *
+ * Performs a linear scan comparing each far-allocated machine_id with
+ * _fstrcmp(). Returns the zero-based index when found, or -1 when absent.
+ *
+ * @param[in] id Machine ID string to search for (e.g. "1", "10").
+ * @return Zero-based index of the matching entry, or -1 when absent.
+ * @retval -1 No entry with the given ID was found in the list.
+ */
+int machine_list_find_by_id(const char* id) {
+    MachineListNode *current = machine_list_head;
+    int index = 0;
+    char near_id[100];
+    unsigned int len;
+
+    if (!id) return -1;
+
+    while (current) {
+        if (current->entry.machine_id) {
+            /* Convert far string to near for comparison */
+            len = _fstrlen(current->entry.machine_id);
+            if (len >= sizeof(near_id)) len = sizeof(near_id) - 1;
+            _fstrncpy(near_id, current->entry.machine_id, len);
+            near_id[len] = '\0';
+
+            if (strcmp(near_id, id) == 0) {
+                return index;
+            }
+        }
+        current = current->next;
+        index++;
+    }
+    return -1;
+}
+
+/*!
  * @brief Releases every node in the list and all associated far strings.
  *
  * Walks the list, calling free_machine_entry() on each embedded entry

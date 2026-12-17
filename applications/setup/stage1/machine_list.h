@@ -120,4 +120,13 @@ int machine_list_count(void);
  */
 void machine_list_free(void);
 
+/*!
+ * @brief Searches the list for a machine whose ID matches @p id.
+ *
+ * @param[in] id Machine ID string to search for (e.g. "1", "10").
+ * @return Zero-based index of the matching entry, or -1 when absent.
+ * @retval -1 No entry with the given ID was found in the list.
+ */
+int machine_list_find_by_id(const char* id);
+
 #endif
