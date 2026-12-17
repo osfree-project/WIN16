@@ -13,7 +13,6 @@ void kbdtable_list_init(void);
 void kbdtable_list_add(const char* name, const char* dll, const char* description);
 KbdTableEntry* kbdtable_list_find(const char* name);
 int kbdtable_list_count(void);
-void kbdtable_list_clear(void);
 void kbdtable_list_free(void);
 
 #endif

@@ -16,7 +16,7 @@
  * @brief Singly-linked list node describing one pointing-device entry.
  *
  * All string fields are allocated in far memory via _fmalloc() and must
- * be released with _ffree() by mouse_list_clear(). The @c vmd and
+ * be released with _ffree() by mouse_list_free(). The @c vmd and
  * @c dos_driver fields may be NULL when the corresponding INF field
  * was absent or empty.
  */
@@ -40,7 +40,7 @@ typedef struct MouseEntry {
 /*!
  * @brief Resets the mouse list to an empty state.
  *
- * Delegates to mouse_list_clear() to release all existing nodes and
+ * Delegates to mouse_list_free() to release all existing nodes and
  * their far-allocated strings. Safe to call on an already-empty list.
  */
 void mouse_list_init(void);
@@ -88,14 +88,6 @@ int mouse_list_count(void);
  * Walks the list, calling _ffree() on each non-NULL field and free()
  * on the node itself. Resets the head pointer to NULL and the count
  * to zero on exit. Safe to call on an already-empty list.
- */
-void mouse_list_clear(void);
-
-/*!
- * @brief Releases every node in the list (alias for mouse_list_clear()).
- *
- * Provided for symmetry with the other *_list modules. Delegates
- * directly to mouse_list_clear().
  */
 void mouse_list_free(void);
 

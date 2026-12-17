@@ -10,7 +10,7 @@ static KbdTypeEntry* kbdtype_list_head = NULL;
 static int kbdtype_list_size = 0;
 
 void kbdtype_list_init(void) {
-    kbdtype_list_clear();
+    kbdtype_list_free();
 }
 
 void kbdtype_list_add(const char* name, const char* description, const char* dll) {
@@ -77,7 +77,7 @@ int kbdtype_list_count(void) {
     return kbdtype_list_size;
 }
 
-void kbdtype_list_clear(void) {
+void kbdtype_list_free(void) {
     KbdTypeEntry* current = kbdtype_list_head;
     KbdTypeEntry* next;
     
@@ -95,9 +95,6 @@ void kbdtype_list_clear(void) {
     kbdtype_list_head = NULL;
     kbdtype_list_size = 0;
     
-    log_message("kbdtype_list_clear: Keyboard type list cleared");
+    log_message("kbdtype_list_free: Keyboard type list cleared");
 }
 
-void kbdtype_list_free(void) {
-    kbdtype_list_clear();
-}

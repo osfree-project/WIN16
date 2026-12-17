@@ -133,7 +133,7 @@ int language_list_count(void) {
  * to NULL and the count to zero on exit. Safe to call on an
  * already-empty list.
  */
-void language_list_clear(void) {
+void language_list_free(void) {
     LanguageEntry *current = language_head;
     LanguageEntry *next;
 
@@ -152,12 +152,3 @@ void language_list_clear(void) {
     language_count = 0;
 }
 
-/*!
- * @brief Releases every node in the list (alias for language_list_clear()).
- *
- * Provided for symmetry with the other *_list modules. Delegates
- * directly to language_list_clear().
- */
-void language_list_free(void) {
-    language_list_clear();
-}

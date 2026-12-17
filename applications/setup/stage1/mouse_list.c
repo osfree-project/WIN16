@@ -15,25 +15,25 @@
  * @brief Head pointer of the global mouse-entry linked list.
  *
  * NULL when the list is empty or has been cleared. Managed exclusively
- * by mouse_list_add() and mouse_list_clear().
+ * by mouse_list_add() and mouse_list_free().
  */
 static MouseEntry *mouse_list_head = NULL;
 
 /*!
  * @brief Cached number of entries currently stored in the list.
  *
- * Incremented by mouse_list_add() and reset to zero by mouse_list_clear().
+ * Incremented by mouse_list_add() and reset to zero by mouse_list_free().
  */
 static int mouse_list_count_value = 0;
 
 /*!
  * @brief Resets the mouse list to an empty state.
  *
- * Delegates to mouse_list_clear() to release all existing nodes and
+ * Delegates to mouse_list_free() to release all existing nodes and
  * their far-allocated strings. Safe to call on an already-empty list.
  */
 void mouse_list_init(void) {
-    mouse_list_clear();
+    mouse_list_free();
 }
 
 /*!
@@ -166,7 +166,7 @@ int mouse_list_count(void) {
  * itself. Resets the head pointer to NULL and the count to zero on
  * exit. Safe to call on an already-empty list.
  */
-void mouse_list_clear(void) {
+void mouse_list_free(void) {
     MouseEntry *current = mouse_list_head;
     MouseEntry *next;
 
@@ -187,15 +187,6 @@ void mouse_list_clear(void) {
     mouse_list_head = NULL;
     mouse_list_count_value = 0;
 
-    log_message("mouse_list_clear: Mouse list cleared");
+    log_message("mouse_list_free: Mouse list cleared");
 }
 
-/*!
- * @brief Releases every node in the list (alias for mouse_list_clear()).
- *
- * Provided for symmetry with the other *_list modules. Delegates
- * directly to mouse_list_clear().
- */
-void mouse_list_free(void) {
-    mouse_list_clear();
-}

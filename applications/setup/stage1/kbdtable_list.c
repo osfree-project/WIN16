@@ -70,7 +70,7 @@ int kbdtable_list_count(void) {
     return kbdtable_list_size;
 }
 
-void kbdtable_list_clear(void) {
+void kbdtable_list_free(void) {
     KbdTableEntry *current = kbdtable_list_head;
     KbdTableEntry *next;
     
@@ -87,6 +87,3 @@ void kbdtable_list_clear(void) {
     kbdtable_list_size = 0;
 }
 
-void kbdtable_list_free(void) {
-    kbdtable_list_clear();
-}

@@ -107,14 +107,6 @@ int network_list_count(void);
  * Resets the head pointer to NULL and the size counter to zero on exit.
  * Safe to call on an already-empty list.
  */
-void network_list_clear(void);
-
-/*!
- * @brief Releases every node in the list (alias for network_list_clear()).
- *
- * Provided for symmetry with the other *_list modules. Delegates
- * directly to network_list_clear().
- */
 void network_list_free(void);
 
 #endif

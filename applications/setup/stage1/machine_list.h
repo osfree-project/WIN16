@@ -118,14 +118,6 @@ int machine_list_count(void);
  * NULL and the size counter to zero on exit. Safe to call on an
  * already-empty list.
  */
-void machine_list_clear(void);
-
-/*!
- * @brief Releases every node in the list (alias for machine_list_clear()).
- *
- * Provided for symmetry with the other *_list modules. Delegates
- * directly to machine_list_clear().
- */
 void machine_list_free(void);
 
 #endif

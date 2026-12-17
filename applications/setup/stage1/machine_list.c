@@ -168,7 +168,7 @@ static void free_machine_entry(MachineEntry* entry) {
  * NULL and the size counter to zero on exit. Safe to call on an
  * already-empty list.
  */
-void machine_list_clear(void) {
+void machine_list_free(void) {
     MachineListNode *current, *next;
 
     current = machine_list_head;
@@ -186,12 +186,3 @@ void machine_list_clear(void) {
     log_message("machine_list: Cleared all machine entries");
 }
 
-/*!
- * @brief Releases every node in the list (alias for machine_list_clear()).
- *
- * Provided for symmetry with the other *_list modules. Delegates
- * directly to machine_list_clear().
- */
-void machine_list_free(void) {
-    machine_list_clear();
-}
