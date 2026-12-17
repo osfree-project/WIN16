@@ -13,7 +13,6 @@
 #include "resources.h"
 #include "log.h"
 #include "inf_parser.h"
-#include "section_list.h"
 #include "disk_list.h"
 #include "machine_list.h"
 #include "mouse_list.h"
@@ -189,7 +188,6 @@ char* get_current_language(void) {
  */
 void free_resources(void)
 {
-    inf_sections_free_all();
     if (g_hInf) {
         InfClose(g_hInf);
         g_hInf = NULL;

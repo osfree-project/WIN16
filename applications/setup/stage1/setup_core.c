@@ -27,7 +27,6 @@
 #include "resources.h"
 #include "log.h"
 #include "dialog.h"
-#include "section_list.h"
 #include "machine_list.h"  /* Use machine_list directly */
 
 /*!

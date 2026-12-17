@@ -7,7 +7,6 @@
 #include "log.h"
 #include "inf_parser.h"
 #include "file_list.h"
-#include "section_list.h"
 #include "disk_list.h"
 #include "machine_list.h"
 #include "display_list.h"

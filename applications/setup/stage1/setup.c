@@ -20,7 +20,6 @@
 #include "ui.h"
 #include "dialog.h"
 #include "screens.h"
-#include "section_list.h"
 #include "inf_parser.h"
 
 /*!
@@ -230,7 +229,6 @@ int main(int argc, char *argv[])
     {
         strcpy(g_config.inf_filename, "SETUP.INF");
     }
-    load_inf_file();
     g_hInf = InfOpen(g_config.inf_filename);
 
     /* Pre-parse SETUP.INF according config */
