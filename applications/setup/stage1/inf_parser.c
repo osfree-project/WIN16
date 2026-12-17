@@ -879,7 +879,8 @@ void parse_mouse_section(void) {
 
 /* NEW: Parse keyboard type section with proper field extraction */
 void parse_kbdtype_section(void) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
+    LPCSTR far_line;
     int line_count;
     int i;
     char line_copy[512];
@@ -894,25 +895,28 @@ void parse_kbdtype_section(void) {
     
     log_message("parse_kbdtype_section: Starting keyboard type section parsing");
     
-    if (!inf_section_find("keyboard.types", &lines, &line_count)) {
+    hSection = InfFindSection(g_hInf, "keyboard.types");
+    if (!hSection) {
         log_message("parse_kbdtype_section: No [keyboard.types] section found");
         return;
     }
     
+    line_count = InfGetLineCount(hSection);
     log_message("parse_kbdtype_section: Found [keyboard.types] section with %d lines", line_count);
     
     /* Initialize keyboard type list */
     kbdtype_list_init();
     
     for (i = 0; i < line_count; i++) {
-        if (!lines[i]) continue;
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) continue;
         
         /* Safely copy far string to near buffer */
-        line_len = _fstrlen(lines[i]);
+        line_len = _fstrlen(far_line);
         if (line_len >= sizeof(line_copy)) {
             line_len = sizeof(line_copy) - 1;
         }
-        _fstrncpy(line_copy, lines[i], line_len);
+        _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
         
         log_message("parse_kbdtype_section: Processing line: '%s'", line_copy);
@@ -972,12 +976,6 @@ void parse_kbdtype_section(void) {
         /* Add to keyboard type list */
         kbdtype_list_add(kbdtype_name, description, dll);
     }
-    
-    _ffree(lines);
-    
-    /* Remove keyboard type section after parsing to free memory */
-    inf_section_remove("keyboard.types");
-    log_message("parse_kbdtype_section: Keyboard type section removed after processing");
     
     log_message("parse_kbdtype_section: Keyboard type section parsing completed, found %d entries", kbdtype_list_count());
 }
@@ -1087,108 +1085,37 @@ void parse_kbdlay_section(void) {
     log_message("parse_kbdlay_section: Keyboard table section parsing completed, found %d entries", kbdtable_list_count());
 }
 
-/* NEW: Parse language section with proper field extraction */
+/* Parse language section using setupinf high-level parser */
 void parse_language_section(void) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
+    LPCSTR far_line;
     int line_count;
     int i;
-    char line_copy[512];
-    char *equal_pos;
-    char *temp;
-    char language_name[100];
-    char *fields[2]; /* dll, description */
-    int field_count;
-    unsigned int line_len;
-    char dll[100];
-    char description[256];
-    
+    LANGUAGE_ENTRY entry;
     log_message("parse_language_section: Starting language section parsing");
-    
-    if (!inf_section_find("language", &lines, &line_count)) {
+    hSection = InfFindSection(g_hInf, "language");
+    if (!hSection) {
         log_message("parse_language_section: No [language] section found");
         return;
     }
-    
+    line_count = InfGetLineCount(hSection);
     log_message("parse_language_section: Found [language] section with %d lines", line_count);
-    
     /* Initialize language list */
     language_list_init();
-    
     for (i = 0; i < line_count; i++) {
-        if (!lines[i]) continue;
-        
-        /* Safely copy far string to near buffer */
-        line_len = _fstrlen(lines[i]);
-        if (line_len >= sizeof(line_copy)) {
-            line_len = sizeof(line_copy) - 1;
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) continue;
+        if (InfParseLanguageLine(far_line, &entry)) {
+            log_message("parse_language_section: Parsed language '%s':", entry.code ? entry.code : "");
+            log_message("  disk: %d", entry.disk);
+            log_message("  file: '%s'", entry.file ? entry.file : "");
+            log_message("  description: '%s'", entry.description ? entry.description : "");
+            language_list_add(entry.code ? entry.code : "",
+                            entry.file ? entry.file : "",
+                            entry.description ? entry.description : "");
+            InfFreeLanguageEntry(&entry);
         }
-        _fstrncpy(line_copy, lines[i], line_len);
-        line_copy[line_len] = '\0';
-        
-        log_message("parse_language_section: Processing line: '%s'", line_copy);
-        
-        /* Skip empty lines and comments */
-        temp = line_copy;
-        while (*temp && isspace((unsigned char)*temp)) temp++;
-        if (*temp == '\0' || *temp == ';') continue;
-        
-        /* Find equal sign */
-        equal_pos = strchr(temp, '=');
-        if (!equal_pos) {
-            log_message("parse_language_section: WARNING - no '=' found in line: %s", line_copy);
-            continue;
-        }
-        
-        /* Extract language name (before '=') */
-        *equal_pos = '\0';
-        strncpy(language_name, temp, sizeof(language_name) - 1);
-        language_name[sizeof(language_name) - 1] = '\0';
-        trim_string(language_name);
-        
-        /* Parse fields after '=' */
-        temp = equal_pos + 1;
-        while (*temp && isspace((unsigned char)*temp)) temp++;
-        
-        /* Initialize fields */
-        memset(fields, 0, sizeof(fields));
-        field_count = parse_display_fields(temp, fields, 2);
-        
-        if (field_count < 1) {
-            log_message("parse_language_section: WARNING - expected at least 1 field, got %d in line: %s", field_count, line_copy);
-            continue;
-        }
-        
-        /* Process each field */
-        dll[0] = '\0';
-        description[0] = '\0';
-        
-        /* Copy and trim each field */
-        if (fields[0]) {
-            strncpy(dll, fields[0], sizeof(dll) - 1);
-            dll[sizeof(dll) - 1] = '\0';
-            trim_string(dll);
-        }
-        
-        if (fields[1]) {
-            strncpy(description, fields[1], sizeof(description) - 1);
-            description[sizeof(description) - 1] = '\0';
-            trim_string(description);
-        }
-        
-        log_message("parse_language_section: Parsed language '%s':", language_name);
-        log_message("  dll: '%s'", dll);
-        log_message("  description: '%s'", description);
-        
-        /* Add to language list */
-        language_list_add(language_name, dll, description);
     }
-    
-    _ffree(lines);
-    
-    /* Remove language section after parsing to free memory */
-    inf_section_remove("language");
-    log_message("parse_language_section: Language section removed after processing");
-    
     log_message("parse_language_section: Language section parsing completed, found %d entries", language_list_count());
 }
 
