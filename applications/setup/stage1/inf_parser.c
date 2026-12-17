@@ -1488,7 +1488,8 @@ void add_setup_files() {
 }
 
 void add_section_files(const char* section_name, const char* dest_dir) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
+    LPCSTR far_line;
     int line_count;
     int i;
     char line_copy[256];
@@ -1498,42 +1499,37 @@ void add_section_files(const char* section_name, const char* dest_dir) {
     char dest_filename[256];
     char disk_char;
     unsigned int line_len;
-    
-    if (inf_section_find((const char far *)section_name, &lines, &line_count)) {
+    hSection = InfFindSection(g_hInf, section_name);
+    if (hSection) {
+        line_count = InfGetLineCount(hSection);
         log_message("add_section_files: Adding files from [%s] section to %s directory", section_name, dest_dir);
         for (i = 0; i < line_count; i++) {
-            if (!lines[i]) continue;
-            
+            far_line = InfGetLine(hSection, i);
+            if (!far_line) continue;
             /* Parse the line for file copy sections */
             source[0] = '\0';
             condition[0] = '\0';
-            
             /* Safely copy far string to near buffer */
-            line_len = _fstrlen(lines[i]);
+            line_len = _fstrlen(far_line);
             if (line_len >= sizeof(line_copy)) {
                 line_len = sizeof(line_copy) - 1;
             }
-            _fstrncpy(line_copy, lines[i], line_len);
+            _fstrncpy(line_copy, far_line, line_len);
             line_copy[line_len] = '\0';
-            
             parse_file_copy_line(line_copy, source, condition);
-            
             if (source[0] != '\0') {
                 /* Check condition */
                 if (condition[0] != '\0' && !should_copy_file((const char far*)condition)) {
                     log_message("add_section_files: Skipping file due to condition '%s': %s", condition, source);
                     continue; /* Skip file due to condition */
                 }
-                
                 /* Extract disk number and filename from source */
                 disk_char = '1'; /* Default disk */
                 strcpy(filename_only, source);
                 strcpy(dest_filename, source);
-                
                 /* Remove disk prefix from source and destination names */
                 remove_disk_prefix(filename_only);
                 remove_disk_prefix(dest_filename);
-                
                 /* Extract actual disk number if present */
                 if (strchr(source, ':') != NULL) {
                     disk_char = source[0];
@@ -1541,19 +1537,12 @@ void add_section_files(const char* section_name, const char* dest_dir) {
                         disk_char = '1'; /* Invalid disk, use default */
                     }
                 }
-                
                 /* Add to file list */
                 file_list_add_entry(disk_char, filename_only, dest_dir, dest_filename);
-                
-                log_message("add_section_files: Added file - disk: %c, source: '%s', dest: '%s'", 
-                           disk_char, filename_only, dest_filename);
+                log_message("add_section_files: Added file - disk: %c, source: '%s', dest: '%s'",
+                            disk_char, filename_only, dest_filename);
             }
         }
-        _ffree(lines);
-        
-        /* Remove the section after processing to free memory */
-        inf_section_remove((const char far *)section_name);
-        log_message("add_section_files: Section [%s] removed after processing", section_name);
     } else {
         log_message("add_section_files: Warning: [%s] section not found in INF file", section_name);
     }
