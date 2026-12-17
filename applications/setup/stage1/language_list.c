@@ -1,17 +1,57 @@
+/*!
+ * @file language_list.c
+ * @brief Implementation of the language registry used during Stage 1
+ *        Setup to track the language configurations parsed from the
+ *        [language] section of SETUP.INF.
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <malloc.h>
 #include "language_list.h"
 
+/*!
+ * @brief Head pointer of the global language-entry linked list.
+ *
+ * NULL when the list is empty or has been cleared. Managed exclusively
+ * by language_list_add() and language_list_clear().
+ */
 static LanguageEntry *language_head = NULL;
+
+/*!
+ * @brief Cached number of entries currently stored in the list.
+ *
+ * Incremented by language_list_add() and reset to zero by
+ * language_list_clear().
+ */
 static int language_count = 0;
 
+/*!
+ * @brief Resets the language list to an empty state.
+ *
+ * Sets the head pointer to NULL and the count to zero. Does not release
+ * any previously-allocated memory; call language_list_clear() first when
+ * the list may contain entries.
+ */
 void language_list_init(void) {
     language_head = NULL;
     language_count = 0;
 }
 
+/*!
+ * @brief Appends a new language entry to the head of the list.
+ *
+ * Allocates a LanguageEntry node with malloc() and copies each supplied
+ * near string into far memory via _fmalloc()/_fstrcpy(). When @p name
+ * is NULL the call is silently ignored. The @p dll and @p description
+ * parameters are optional and produce NULL fields when NULL or empty.
+ * The new node is linked at the head of the list and the count is
+ * incremented.
+ *
+ * @param[in] name        Symbolic language code, or NULL to reject.
+ * @param[in] dll         Language DLL filename, or NULL/empty.
+ * @param[in] description Human-readable description, or NULL/empty.
+ */
 void language_list_add(const char* name, const char* dll, const char* description) {
     LanguageEntry *new_entry;
     unsigned int name_len, dll_len, desc_len;
@@ -54,6 +94,16 @@ void language_list_add(const char* name, const char* dll, const char* descriptio
     language_count++;
 }
 
+/*!
+ * @brief Searches the list for an entry whose name matches @p name.
+ *
+ * Performs a linear scan comparing each far-allocated name with
+ * _fstrcmp().
+ *
+ * @param[in] name Symbolic language code to search for.
+ * @return Pointer to the matching LanguageEntry, or NULL when absent.
+ * @retval NULL No entry with the given name was found in the list.
+ */
 LanguageEntry* language_list_find(const char* name) {
     LanguageEntry *current = language_head;
 
@@ -63,14 +113,26 @@ LanguageEntry* language_list_find(const char* name) {
         }
         current = current->next;
     }
-
     return NULL;
 }
 
+/*!
+ * @brief Returns the number of entries currently stored in the list.
+ *
+ * @return Non-negative entry count.
+ */
 int language_list_count(void) {
     return language_count;
 }
 
+/*!
+ * @brief Releases every node in the list and all associated far strings.
+ *
+ * Walks the list, calling _ffree() on each non-NULL field (name, dll,
+ * description) and free() on the node itself. Resets the head pointer
+ * to NULL and the count to zero on exit. Safe to call on an
+ * already-empty list.
+ */
 void language_list_clear(void) {
     LanguageEntry *current = language_head;
     LanguageEntry *next;
@@ -90,6 +152,12 @@ void language_list_clear(void) {
     language_count = 0;
 }
 
+/*!
+ * @brief Releases every node in the list (alias for language_list_clear()).
+ *
+ * Provided for symmetry with the other *_list modules. Delegates
+ * directly to language_list_clear().
+ */
 void language_list_free(void) {
     language_list_clear();
 }
