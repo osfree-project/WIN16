@@ -1104,13 +1104,47 @@ void parse_language_section(void) {
         far_line = InfGetLine(hSection, i);
         if (!far_line) continue;
         if (InfParseLanguageLine(far_line, &entry)) {
-            log_message("parse_language_section: Parsed language '%s':", entry.code ? entry.code : "");
+            char near_code[64];
+            char near_file[128];
+            char near_desc[256];
+            unsigned int len;
+
+            /* Copy code */
+            if (entry.code) {
+                len = _fstrlen(entry.code);
+                if (len >= sizeof(near_code)) len = sizeof(near_code) - 1;
+                _fstrncpy(near_code, entry.code, len);
+                near_code[len] = '\0';
+            } else {
+                near_code[0] = '\0';
+            }
+
+            /* Copy file */
+            if (entry.file) {
+                len = _fstrlen(entry.file);
+                if (len >= sizeof(near_file)) len = sizeof(near_file) - 1;
+                _fstrncpy(near_file, entry.file, len);
+                near_file[len] = '\0';
+            } else {
+                near_file[0] = '\0';
+            }
+
+            /* Copy description */
+            if (entry.description) {
+                len = _fstrlen(entry.description);
+                if (len >= sizeof(near_desc)) len = sizeof(near_desc) - 1;
+                _fstrncpy(near_desc, entry.description, len);
+                near_desc[len] = '\0';
+            } else {
+                near_desc[0] = '\0';
+            }
+
+            log_message("parse_language_section: Parsed language '%s':", near_code);
             log_message("  disk: %d", entry.disk);
-            log_message("  file: '%s'", entry.file ? entry.file : "");
-            log_message("  description: '%s'", entry.description ? entry.description : "");
-            language_list_add(entry.code ? entry.code : "",
-                            entry.file ? entry.file : "",
-                            entry.description ? entry.description : "");
+            log_message("  file: '%s'", near_file);
+            log_message("  description: '%s'", near_desc);
+
+            language_list_add(near_code, near_file, near_desc);
             InfFreeLanguageEntry(&entry);
         }
     }
@@ -1489,9 +1523,8 @@ void parse_inf_file() {
     if (g_config.cpu_type == 2) { /* CPU_386 */
         add_section_files("windows.system.386", g_config.systemDir);
     } else {
-        /* Remove windows.system.386 section if not 386 CPU to free memory */
-        log_message("parse_inf_file: Not 386 CPU, removing windows.system.386 section");
-        inf_section_remove("windows.system.386");
+        /* Skip windows.system.386 section for non-386 CPU */
+        log_message("parse_inf_file: Not 386 CPU, skipping windows.system.386 section");
     }
     
     /* Dump file list contents for verification */
