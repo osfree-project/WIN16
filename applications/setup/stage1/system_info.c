@@ -98,3 +98,131 @@ long detect_memory() {
     }
     return (long)extended_memory * 1024L;
 }
+
+/*!
+ * @brief Detects the machine type via BIOS calls and ROM signatures.
+ *
+ * Uses INT 15h/AH=C0h via int86x() to get the ROM Configuration Table
+ * into a SREGS structure, then checks OEM-specific signatures documented
+ * in Ralf Brown's Interrupt List Release 61 (16jul00).
+ *
+ * @return String ID ("1".."13") matching [machine] section entries.
+ *         Returns specific OEM IDs when detected, "1" as fallback.
+ */
+const char* detect_machine_id(void) {
+    union REGS r;
+    struct SREGS sregs;
+    unsigned char far *rom_table;
+    unsigned table_seg, table_ofs;
+    unsigned table_len;
+    unsigned char model, submodel, revision;
+    unsigned char far *sig;
+    unsigned char far *ptr;
+
+    log_message("detect_machine_id: Starting machine detection");
+
+    /* Check HP Vectra first: INT 16h, AX=6F00h, BX=4850h ("HP") */
+    r.x.ax = 0x6F00;
+    r.x.bx = 0;
+    r.x.cflag = 0;
+    int86(0x16, &r, &r);
+    if (!(r.x.cflag & 1) && r.x.bx == 0x4850) {
+        log_message("detect_machine_id: HP Vectra detected -> ID 2");
+        return "2";
+    }
+
+    /* Check HP 95LX: INT 15h, AX=4DD4h, BX=4850h ("HP") */
+    r.x.ax = 0x4DD4;
+    r.x.bx = 0;
+    int86(0x15, &r, &r);
+    if (r.x.bx == 0x4850) {
+        log_message("detect_machine_id: HP 95LX detected -> ID 2");
+        return "2";
+    }
+
+    /* Try INT 15h, AH=C0h (AT and above) to get ROM Configuration Table.
+     * This call returns ES:BX pointing to the table, so we must use
+     * int86x() which populates the SREGS structure with ES. */
+    r.h.ah = 0xC0;
+    r.x.cflag = 0;
+    sregs.es = 0;
+    int86x(0x15, &r, &r, &sregs);
+
+    if (!(r.x.cflag & 1) && r.h.ah == 0) {
+        /* AT-compatible: ROM Configuration Table available via ES:BX */
+        table_seg = sregs.es;
+        table_ofs = r.x.bx;
+        rom_table = (unsigned char far *)MK_FP(table_seg, table_ofs);
+
+        /* Read table length from first word */
+        table_len = *((unsigned far *)rom_table);
+
+        /* Read model, submodel, revision */
+        model = rom_table[2];
+        submodel = rom_table[3];
+        revision = rom_table[4];
+
+        log_message("detect_machine_id: INT 15h/C0h succeeded, model=0x%02X, submodel=0x%02X, rev=0x%02X",
+                    model, submodel, revision);
+
+        /* AST: model=FCh, submodel=01h, revision=20h (06/10/92) */
+        if (model == 0xFC && submodel == 0x01 && revision == 0x20) {
+            log_message("detect_machine_id: AST Premium 386/486 detected -> ID 10");
+            return "10";
+        }
+
+        /* Also check AST via signature after table */
+        sig = (unsigned char far *)MK_FP(table_seg, table_ofs + table_len + 1);
+        if (sig[0] == 'C' && sig[1] == 'O' && sig[2] == 'P' && sig[3] == 'Y' &&
+            sig[4] == 'R' && sig[5] == 'I' && sig[6] == 'G' && sig[7] == 'H' &&
+            sig[8] == 'T' && sig[9] == ' ' && sig[10] == 'A' && sig[11] == 'S' &&
+            sig[12] == 'T' && sig[13] == ' ' && sig[14] == 'R' && sig[15] == 'E' &&
+            sig[16] == 'S' && sig[17] == 'E' && sig[18] == 'A' && sig[19] == 'R' &&
+            sig[20] == 'C' && sig[21] == 'H') {
+            log_message("detect_machine_id: AST detected via signature -> ID 10");
+            return "10";
+        }
+
+        /* Zenith 386: model=FCh, submodel=94h */
+        if (model == 0xFC && submodel == 0x94) {
+            log_message("detect_machine_id: Zenith 386 detected -> ID 6");
+            return "6";
+        }
+
+        /* Check Toshiba: "TOSHIBA" at F000:E010 */
+        sig = (unsigned char far *)MK_FP(0xF000, 0xE010);
+        if (sig[0] == 'T' && sig[1] == 'O' && sig[2] == 'S' && sig[3] == 'H' &&
+            sig[4] == 'I' && sig[5] == 'B' && sig[6] == 'A') {
+            /* Toshiba detected. Distinguish by submodel:
+             * T1600: model=FCh, submodel=2Bh -> ID 12
+             * T5200: model=FCh, submodel=26h -> ID 13
+             */
+            if (model == 0xFC && submodel == 0x2B) {
+                log_message("detect_machine_id: Toshiba T1600 detected -> ID 12");
+                return "12";
+            }
+            if (model == 0xFC && submodel == 0x26) {
+                log_message("detect_machine_id: Toshiba T5200 detected -> ID 13");
+                return "13";
+            }
+            /* Unknown Toshiba model, default to T1600 */
+            log_message("detect_machine_id: Toshiba (unknown model=0x%02X, submodel=0x%02X) -> ID 12",
+                        model, submodel);
+            return "12";
+        }
+
+        /* Generic AT-compatible machine */
+        log_message("detect_machine_id: Generic AT-compatible -> ID 1");
+        return "1";
+    }
+
+    /* Fallback: read model byte at FFFF:000E (PC/XT) using far pointer */
+    ptr = (unsigned char far *)MK_FP(0xFFFF, 0x000E);
+    {
+        unsigned char model_byte = *ptr;
+        log_message("detect_machine_id: Fallback model byte = 0x%02X", model_byte);
+    }
+
+    log_message("detect_machine_id: PC/XT compatible -> ID 1");
+    return "1";
+}
