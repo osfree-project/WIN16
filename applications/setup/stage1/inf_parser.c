@@ -1194,7 +1194,8 @@ void parse_language_section(void) {
 
 /* NEW: Parse network section with proper field extraction and variable VDD count */
 void parse_network_section(void) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
+    LPCSTR far_line;
     int line_count;
     int i;
     char line_copy[512];
@@ -1213,63 +1214,52 @@ void parse_network_section(void) {
     char *vdd_array[MAX_VDD_COUNT]; /* Array for VDD drivers */
     int vdd_count = 0;
     int j;
-    
     log_message("parse_network_section: Starting network section parsing");
-    
-    if (!inf_section_find("network", &lines, &line_count)) {
+    hSection = InfFindSection(g_hInf, "network");
+    if (!hSection) {
         log_message("parse_network_section: No [network] section found");
         return;
     }
-    
+    line_count = InfGetLineCount(hSection);
     log_message("parse_network_section: Found [network] section with %d lines", line_count);
-    
     /* Initialize network list */
     network_list_init();
-    
     for (i = 0; i < line_count; i++) {
-        if (!lines[i]) continue;
-        
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) continue;
         /* Safely copy far string to near buffer */
-        line_len = _fstrlen(lines[i]);
+        line_len = _fstrlen(far_line);
         if (line_len >= sizeof(line_copy)) {
             line_len = sizeof(line_copy) - 1;
         }
-        _fstrncpy(line_copy, lines[i], line_len);
+        _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
-        
         log_message("parse_network_section: Processing line: '%s'", line_copy);
-        
         /* Skip empty lines and comments */
         temp = line_copy;
         while (*temp && isspace((unsigned char)*temp)) temp++;
         if (*temp == '\0' || *temp == ';') continue;
-        
         /* Find equal sign */
         equal_pos = strchr(temp, '=');
         if (!equal_pos) {
             log_message("parse_network_section: WARNING - no '=' found in line: %s", line_copy);
             continue;
         }
-        
         /* Extract network name (before '=') */
         *equal_pos = '\0';
         strncpy(network_name, temp, sizeof(network_name) - 1);
         network_name[sizeof(network_name) - 1] = '\0';
         trim_string(network_name);
-        
         /* Parse fields after '=' */
         temp = equal_pos + 1;
         while (*temp && isspace((unsigned char)*temp)) temp++;
-        
         /* Initialize fields */
         memset(fields, 0, sizeof(fields));
         field_count = parse_display_fields(temp, fields, 20); /* Increased to 20 fields */
-        
         if (field_count < 2) {
             log_message("parse_network_section: WARNING - expected at least 2 fields, got %d in line: %s", field_count, line_copy);
             continue;
         }
-        
         /* Process each field */
         driver_file[0] = '\0';
         description[0] = '\0';
@@ -1277,48 +1267,40 @@ void parse_network_section(void) {
         opt_file[0] = '\0';
         winini_sect_name[0] = '\0';
         sysini_sect_name[0] = '\0';
-        
         /* Clear VDD array */
         memset(vdd_array, 0, sizeof(vdd_array));
         vdd_count = 0;
-        
         /* Copy and trim each field */
         if (fields[0]) {
             strncpy(driver_file, fields[0], sizeof(driver_file) - 1);
             driver_file[sizeof(driver_file) - 1] = '\0';
             trim_string(driver_file);
         }
-        
         if (fields[1]) {
             strncpy(description, fields[1], sizeof(description) - 1);
             description[sizeof(description) - 1] = '\0';
             trim_string(description);
         }
-        
         if (fields[2]) {
             strncpy(help_file, fields[2], sizeof(help_file) - 1);
             help_file[sizeof(help_file) - 1] = '\0';
             trim_string(help_file);
         }
-        
         if (fields[3]) {
             strncpy(opt_file, fields[3], sizeof(opt_file) - 1);
             opt_file[sizeof(opt_file) - 1] = '\0';
             trim_string(opt_file);
         }
-        
         if (fields[4]) {
             strncpy(winini_sect_name, fields[4], sizeof(winini_sect_name) - 1);
             winini_sect_name[sizeof(winini_sect_name) - 1] = '\0';
             trim_string(winini_sect_name);
         }
-        
         if (fields[5]) {
             strncpy(sysini_sect_name, fields[5], sizeof(sysini_sect_name) - 1);
             sysini_sect_name[sizeof(sysini_sect_name) - 1] = '\0';
             trim_string(sysini_sect_name);
         }
-        
         /* Process VDD fields (fields 6 and beyond) */
         for (j = 6; j < field_count && vdd_count < MAX_VDD_COUNT; j++) {
             if (fields[j] && fields[j][0] != '\0') {
@@ -1326,7 +1308,6 @@ void parse_network_section(void) {
                 strncpy(vdd_temp, fields[j], sizeof(vdd_temp) - 1);
                 vdd_temp[sizeof(vdd_temp) - 1] = '\0';
                 trim_string(vdd_temp);
-                
                 if (strlen(vdd_temp) > 0) {
                     vdd_array[vdd_count] = (char*)malloc(strlen(vdd_temp) + 1);
                     if (vdd_array[vdd_count]) {
@@ -1336,7 +1317,6 @@ void parse_network_section(void) {
                 }
             }
         }
-        
         log_message("parse_network_section: Parsed network '%s':", network_name);
         log_message("  driver_file: '%s'", driver_file);
         log_message("  description: '%s'", description);
@@ -1348,23 +1328,14 @@ void parse_network_section(void) {
         for (j = 0; j < vdd_count; j++) {
             log_message("  vdd[%d]: '%s'", j, vdd_array[j]);
         }
-        
         /* Add to network list */
         network_list_add(network_name, driver_file, description, help_file, opt_file,
-                       winini_sect_name, sysini_sect_name, vdd_array, vdd_count);
-        
+                        winini_sect_name, sysini_sect_name, vdd_array, vdd_count);
         /* Free temporary VDD array memory */
         for (j = 0; j < vdd_count; j++) {
             if (vdd_array[j]) free(vdd_array[j]);
         }
     }
-    
-    _ffree(lines);
-    
-    /* Remove network section after parsing to free memory */
-    inf_section_remove("network");
-    log_message("parse_network_section: Network section removed after processing");
-    
     log_message("parse_network_section: Network section parsing completed, found %d entries", network_list_count());
 }
 
