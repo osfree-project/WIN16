@@ -982,7 +982,8 @@ void parse_kbdtype_section(void) {
 
 /* NEW: Parse keyboard table section with proper field extraction */
 void parse_kbdlay_section(void) {
-    char far * far *lines;
+    LPINF_SECTION hSection;
+    LPCSTR far_line;
     int line_count;
     int i;
     char line_copy[512];
@@ -997,25 +998,28 @@ void parse_kbdlay_section(void) {
     
     log_message("parse_kbdlay_section: Starting keyboard table section parsing");
     
-    if (!inf_section_find("keyboard.tables", &lines, &line_count)) {
+    hSection = InfFindSection(g_hInf, "keyboard.tables");
+    if (!hSection) {
         log_message("parse_kbdlay_section: No [keyboard.tables] section found");
         return;
     }
     
+    line_count = InfGetLineCount(hSection);
     log_message("parse_kbdlay_section: Found [keyboard.tables] section with %d lines", line_count);
     
     /* Initialize keyboard table list */
     kbdtable_list_init();
     
     for (i = 0; i < line_count; i++) {
-        if (!lines[i]) continue;
+        far_line = InfGetLine(hSection, i);
+        if (!far_line) continue;
         
         /* Safely copy far string to near buffer */
-        line_len = _fstrlen(lines[i]);
+        line_len = _fstrlen(far_line);
         if (line_len >= sizeof(line_copy)) {
             line_len = sizeof(line_copy) - 1;
         }
-        _fstrncpy(line_copy, lines[i], line_len);
+        _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
         
         log_message("parse_kbdlay_section: Processing line: '%s'", line_copy);
@@ -1075,12 +1079,6 @@ void parse_kbdlay_section(void) {
         /* Add to keyboard table list */
         kbdtable_list_add(kbdtable_name, dll, description);
     }
-    
-    _ffree(lines);
-    
-    /* Remove keyboard table section after parsing to free memory */
-    inf_section_remove("keyboard.tables");
-    log_message("parse_kbdlay_section: Keyboard table section removed after processing");
     
     log_message("parse_kbdlay_section: Keyboard table section parsing completed, found %d entries", kbdtable_list_count());
 }
