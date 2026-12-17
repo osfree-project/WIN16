@@ -1,3 +1,14 @@
+/*!
+ * @file inf_parser.c
+ * @brief INF-file parsing layer for Janus Stage 1 Setup.
+ *
+ * Reads hardware, display, keyboard, language, network and file-copy
+ * sections from the SETUP.INF file via the setupinf library and
+ * populates the corresponding in-memory lists. Also builds the master
+ * file-copy list consumed by the copy phase and exposes the parsed
+ * [data] section through the global @c g_data structure.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +33,15 @@
  */
 DATA_ENTRY g_data = {0};
 
+/*!
+ * @brief Strips the disk-letter prefix (e.g. "1:") from a filename in place.
+ *
+ * Scans for the first ':' character and shifts the remainder of the string
+ * left so that the prefix including the colon is removed. When no colon is
+ * present the string is left unchanged.
+ *
+ * @param[in,out] filename Filename buffer to modify in place.
+ */
 void remove_disk_prefix(char *filename) {
     char *colon_pos = strchr(filename, ':');
     if (colon_pos != NULL) {
@@ -29,7 +49,15 @@ void remove_disk_prefix(char *filename) {
     }
 }
 
-/* Helper function to trim whitespace and quotes from a string */
+/*!
+ * @brief Trims leading/trailing whitespace and strips surrounding double quotes.
+ *
+ * The string is modified in place. Empty strings and NULL pointers are
+ * silently ignored. When the trimmed result begins and ends with a double
+ * quote, the pair is removed and the inner content is shifted left.
+ *
+ * @param[in,out] str Mutable string to trim.
+ */
 static void trim_string(char *str) {
     char *start = str;
     char *end;
@@ -58,7 +86,20 @@ static void trim_string(char *str) {
     }
 }
 
-/* NEW: Function to check if a line is a new machine entry */
+/*!
+ * @brief Tests whether a line begins a new [machine] section entry.
+ *
+ * A valid machine-start line has the form "description", "machine_id"
+ * with optional whitespace around the comma. Any other shape (missing
+ * quotes, missing comma, malformed quoting) is rejected.
+ *
+ * @param[in] line Candidate line from the [machine] section.
+ * @return 1 when the line matches the machine-start pattern, 0 otherwise.
+ * @retval 1 The line begins with a quoted description followed by a comma
+ *           and a quoted machine ID.
+ * @retval 0 The line is NULL, does not start with a quote, lacks a comma
+ *           between the two quoted fields, or has malformed quoting.
+ */
 static int is_machine_start_line(const char *line) {
     const char *temp = line;
     const char *first_quote, *second_quote, *comma_pos, *third_quote, *fourth_quote;
@@ -89,7 +130,23 @@ static int is_machine_start_line(const char *line) {
     return 1;
 }
 
-/* FIXED: Improved machine entry parser with better line detection */
+/*!
+ * @brief Parses one machine entry beginning at @p start_index.
+ *
+ * Reads the description/ID line and then consumes subsequent continuation
+ * lines, assigning them in order to system_drv, kbd_drv, kbd_type,
+ * mouse_drv, disp_drv, sound_drv, comm_drv, himem_switch, ebios, and up
+ * to ten cookies. Stops when the next machine entry begins or the section
+ * ends. All string values are allocated in far memory; the caller must
+ * release them via machine_list_clear().
+ *
+ * @param[in]  hSection    Handle to the [machine] INF section.
+ * @param[in]  start_index Index of the first line of this entry.
+ * @param[in]  line_count  Total number of lines in the section.
+ * @param[out] entry       MachineEntry structure to populate.
+ * @return Index of the first line belonging to the next entry, or
+ *         @p line_count when the section ends.
+ */
 static int parse_machine_entry(LPINF_SECTION hSection, int start_index, int line_count, MachineEntry* entry) {
     int i;
     char line_copy[512];
@@ -291,7 +348,14 @@ static int parse_machine_entry(LPINF_SECTION hSection, int start_index, int line
     return line_count; /* Reached end of section */
 }
 
-/* FIXED: Parse disks section with proper disk character extraction */
+/*!
+ * @brief Parses the [disks] section and populates the global disk list.
+ *
+ * Each line must follow the form "N = path, label, tag" where N is a
+ * single decimal digit '1'..'9'. Lines without a valid disk character,
+ * without an '=', or without the two expected commas are skipped with a
+ * log message. Results are appended to the disk list via disk_list_add().
+ */
 static void parse_disks_section(void) {
     LPINF_SECTION hSection;
     LPCSTR far_line;
@@ -391,7 +455,13 @@ static void parse_disks_section(void) {
     log_message("parse_disks_section: Disks section parsing completed");
 }
 
-/* FIXED: Parse machine section with proper continuation line handling */
+/*!
+ * @brief Parses the [machine] section and populates the global machine list.
+ *
+ * Walks the section through parse_machine_entry(), adding each fully
+ * parsed MachineEntry to machine_list. After parsing, emits one log
+ * message per entry listing every populated field for diagnostics.
+ */
 void parse_machine_section(void) {
     LPINF_SECTION hSection;
     int line_count;
@@ -591,7 +661,19 @@ void parse_machine_section(void) {
     }
 }
 
-/* NEW: Improved display section parser with proper field handling */
+/*!
+ * @brief Splits a comma-separated INF value line into quoted-aware fields.
+ *
+ * Commas inside double-quoted ranges are treated as part of the field,
+ * not as separators. The input line is modified in place: separator
+ * commas are replaced with NUL terminators, and each entry of @p fields
+ * points into @p line. Whitespace immediately after each comma is skipped.
+ *
+ * @param[in,out] line       Mutable line to split.
+ * @param[out]    fields     Array receiving up to @p max_fields pointers.
+ * @param[in]     max_fields Capacity of @p fields.
+ * @return Number of fields actually extracted.
+ */
 static int parse_display_fields(char *line, char *fields[], int max_fields) {
     int field_count = 0;
     char *ptr = line;
@@ -623,7 +705,14 @@ static int parse_display_fields(char *line, char *fields[], int max_fields) {
     return field_count;
 }
 
-/* FIXED: Parse display section with proper field extraction and far pointers */
+/*!
+ * @brief Parses the [display] section and populates the global display list.
+ *
+ * Each line is expected to provide nine comma-separated fields after the
+ * '=' sign: driver_file, description, resolution, grabber_286, logo_code,
+ * vdd_file, grabber_386, ega_sys, logo_data. Lines with fewer than nine
+ * fields are rejected with a log message.
+ */
 void parse_display_section(void) {
     LPINF_SECTION hSection;
     LPCSTR far_line;
@@ -782,7 +871,13 @@ void parse_display_section(void) {
     log_message("parse_display_section: Display section parsing completed");
 }
 
-/* NEW: Parse mouse section with proper field extraction */
+/*!
+ * @brief Parses the [pointing.device] section and populates the mouse list.
+ *
+ * Accepts lines with at least two fields (driver_file, description) and
+ * up to four (adding vmd and dos_driver). Missing optional fields produce
+ * NULL entries in the stored MouseEntry.
+ */
 void parse_mouse_section(void) {
     LPINF_SECTION hSection;
     LPCSTR far_line;
@@ -882,7 +977,14 @@ void parse_mouse_section(void) {
     log_message("parse_mouse_section: Mouse section parsing completed, found %d entries", mouse_list_count());
 }
 
-/* NEW: Parse keyboard type section with proper field extraction */
+/*!
+ * @brief Parses the [keyboard.types] section and populates the kbdtype list.
+ *
+ * Each line takes the form "type_key = \"description\", tableref" where
+ * @c tableref is a key into [keyboard.tables] (e.g. "nodll" or "usadll"),
+ * not a DLL filename. The reference is stored in the @c dll field of
+ * KbdTypeEntry for later resolution through kbdtable_list_find().
+ */
 void parse_kbdtype_section(void) {
     LPINF_SECTION hSection;
     LPCSTR far_line;
@@ -985,7 +1087,13 @@ void parse_kbdtype_section(void) {
     log_message("parse_kbdtype_section: Keyboard type section parsing completed, found %d entries", kbdtype_list_count());
 }
 
-/* NEW: Parse keyboard table section with proper field extraction */
+/*!
+ * @brief Parses the [keyboard.tables] section and populates the kbdtable list.
+ *
+ * Each line takes the form "table_key = [disk:]file, \"description\""
+ * (the same grammar as [language]). The disk prefix is retained in the
+ * stored @c dll field and must be stripped by callers before use.
+ */
 void parse_kbdlay_section(void) {
     LPINF_SECTION hSection;
     LPCSTR far_line;
@@ -1088,7 +1196,14 @@ void parse_kbdlay_section(void) {
     log_message("parse_kbdlay_section: Keyboard table section parsing completed, found %d entries", kbdtable_list_count());
 }
 
-/* Parse language section using setupinf high-level parser */
+/*!
+ * @brief Parses the [language] section using InfParseLanguageLine.
+ *
+ * Delegates per-line parsing to the setupinf library, then copies the
+ * resulting far strings into near buffers before passing them to
+ * language_list_add(). InfFreeLanguageEntry() releases each temporary
+ * entry after use.
+ */
 void parse_language_section(void) {
     LPINF_SECTION hSection;
     LPCSTR far_line;
@@ -1156,7 +1271,14 @@ void parse_language_section(void) {
     log_message("parse_language_section: Language section parsing completed, found %d entries", language_list_count());
 }
 
-/* NEW: Parse network section with proper field extraction and variable VDD count */
+/*!
+ * @brief Parses the [network] section and populates the network list.
+ *
+ * Accepts up to twenty fields per line: driver_file, description,
+ * help_file, opt_file, winini_sect_name, sysini_sect_name, followed by
+ * up to MAX_VDD_COUNT variable VDD drivers. Lines with fewer than two
+ * fields are rejected.
+ */
 void parse_network_section(void) {
     LPINF_SECTION hSection;
     LPCSTR far_line;
@@ -1388,7 +1510,14 @@ void apply_data_defaults(void) {
     log_message("apply_data_defaults: windowsDir = %s", g_config.windowsDir);
 }
 
-/* UPDATED: Preparse INF file function - added parse_network_section call */
+/*!
+ * @brief Orchestrates the full INF pre-parsing pass.
+ *
+ * Parses [data] first (other stages depend on its defaults), then
+ * processes [disks], [machine], [display], [pointing.device],
+ * [keyboard.types], [keyboard.tables], [language] and [network] in
+ * order. Called from main() immediately after InfOpen().
+ */
 void preparse_inf_file() {
     log_message("preparse_inf_file: Starting INF file pre-parsing");
     
@@ -1425,7 +1554,18 @@ void preparse_inf_file() {
     log_message("preparse_inf_file: INF file pre-parsing completed");
 }
 
-/* Helper function to check if file should be copied based on condition */
+/*!
+ * @brief Decides whether a file-copy line should be included.
+ *
+ * The special condition "Net" is honoured only during administrative
+ * setup. Any other condition string is matched against the currently
+ * selected network name. Empty or NULL conditions always pass.
+ *
+ * @param[in] condition Far condition string from the INF line.
+ * @return 1 to copy the file, 0 to skip it.
+ * @retval 1 No condition, or the condition matches the active setup mode.
+ * @retval 0 The condition is present but does not match.
+ */
 static int should_copy_file(const char far *condition) {
     unsigned int cond_len;
     char *near_condition;
@@ -1461,7 +1601,18 @@ static int should_copy_file(const char far *condition) {
     return result;
 }
 
-/* Simple parser for file copy sections */
+/*!
+ * @brief Splits a file-copy section line into source and condition fields.
+ *
+ * Lines follow the form "source,condition" or just "source". When a
+ * comma is present, the text before it becomes the source and the text
+ * after it the condition. Both output buffers are always NUL-terminated;
+ * an empty source or condition yields an empty string rather than NULL.
+ *
+ * @param[in]  line      Raw line from a file-copy section.
+ * @param[out] source    Buffer to receive the source field.
+ * @param[out] condition Buffer to receive the condition field.
+ */
 static void parse_file_copy_line(const char* line, char* source, char* condition) {
     char line_copy[256];
     char *comma_pos;
@@ -1528,6 +1679,13 @@ static void parse_file_copy_line(const char* line, char* source, char* condition
     }
 }
 
+/*!
+ * @brief Adds the setup executable and INF file to the file-copy list.
+ *
+ * Registers SETUP.EXE as a disk-1 source and the loaded INF file as a
+ * pseudo-disk (-1) with its full source path, both targeting the
+ * appropriate installation directories.
+ */
 void add_setup_files() {
     log_message("add_setup_files: Adding setup files to copy list");
     
@@ -1540,6 +1698,16 @@ void add_setup_files() {
     log_message("add_setup_files: Setup files added to copy list");
 }
 
+/*!
+ * @brief Populates the file-copy list from a named INF section.
+ *
+ * Iterates every line of the section, evaluates per-line conditions via
+ * should_copy_file(), strips the disk prefix from source and destination
+ * names, and adds surviving entries to the global file list.
+ *
+ * @param[in] section_name INF section name without brackets.
+ * @param[in] dest_dir     Target directory for copied files.
+ */
 void add_section_files(const char* section_name, const char* dest_dir) {
     LPINF_SECTION hSection;
     LPCSTR far_line;
@@ -1601,8 +1769,14 @@ void add_section_files(const char* section_name, const char* dest_dir) {
     }
 }
 
-
-
+/*!
+ * @brief Builds the master file-copy list for the installation phase.
+ *
+ * Adds the setup executable and INF file via add_setup_files(), then
+ * walks [windows.system], [windows], and on 386 CPUs also
+ * [windows.system.386] via add_section_files(). Finishes by dumping the
+ * resulting file list to the log for diagnostics.
+ */
 void parse_inf_file() {
     log_message("parse_inf_file: Starting INF file parsing");
     
