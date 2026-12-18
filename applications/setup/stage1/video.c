@@ -90,23 +90,47 @@ int get_cursor_y(void) {
  *        via BIOS INT 10h, function 01h.
  */
 void hide_cursor(void) {
-    union REGS regs;
-    regs.h.ah = 0x01;
-    regs.h.ch = 0x20;
-    regs.h.cl = 0x00;
-    int86(0x10, &regs, &regs);
+    set_cursor_shape(0x20, 0x00);
 }
+
 
 /*!
  * @brief Shows the hardware cursor with scan lines 0x06-0x07
  *        via BIOS INT 10h, function 01h.
  */
 void show_cursor(void) {
+    set_cursor_shape(6, 7);
+}
+
+/*!
+ @brief Sets the hardware cursor shape via BIOS INT 10h, function 01h.
+ Single place for all cursor-scanline programming; UI modules must use
+ this function or the two wrappers below instead of calling INT 10h.
+ @param[in] start_scan First cursor scan line (0x00..0x0F), or 0x20 to hide.
+ @param[in] end_scan   Last cursor scan line (0x00..0x0F).
+*/
+void set_cursor_shape(int start_scan, int end_scan) {
     union REGS regs;
     regs.h.ah = 0x01;
-    regs.h.ch = 0x06;
-    regs.h.cl = 0x07;
+    regs.h.ch = (unsigned char)start_scan;
+    regs.h.cl = (unsigned char)end_scan;
     int86(0x10, &regs, &regs);
+}
+
+/*!
+ @brief Shows the caret as a two-scanline underline at the cell bottom.
+ Used by editable input fields in insert mode.
+*/
+void show_cursor_underline(void) {
+    set_cursor_shape(13, 14);
+}
+
+/*!
+ @brief Shows the caret as a full-cell block.
+ Used by editable input fields in overwrite mode.
+*/
+void show_cursor_block(void) {
+    set_cursor_shape(0, 15);
 }
 
 /*!

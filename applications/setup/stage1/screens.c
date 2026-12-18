@@ -100,27 +100,59 @@ int setup_type_menu(void) {
 }
 
 /*!
+ * @brief Repaints the whole directory input row and positions the caret.
+ *
+ * Fills the bar with spaces, prints the current text starting at the
+ * bar's first column and moves the hardware caret to @p pos. Repainting
+ * the entire row on every edit guarantees that no stale glyph survives
+ * behind the text.
+ *
+ * @param[in] field_x Left column of the input bar.
+ * @param[in] field_w Width of the input bar in columns.
+ * @param[in] field_y Row of the input bar.
+ * @param[in] text    Current NUL-terminated field content. Not modified.
+ * @param[in] pos     Caret index within @p text (0..strlen).
+ */
+static void redraw_dir_field(int field_x, int field_w, int field_y, const char *text, int pos) {
+    int i;
+    for (i = 0; i < field_w; i++) {
+        put_char_at(field_x + i, field_y, ' ', (INPUT_BG << 4) | INPUT_FG);
+    }
+    put_string_at(field_x, field_y, text, (INPUT_BG << 4) | INPUT_FG);
+    set_cursor_pos(field_x + pos, field_y);
+}
+
+/*!
  * @brief Displays the directory-selection screen with an editable input box.
  *
  * Shows the installation directory taken from g_config.windowsDir and
- * allows the user to modify it character by character. ENTER confirms
+ * lets the user edit it with a line editor: LEFT/RIGHT move the caret,
+ * HOME/END jump to the ends, INS toggles insert/overwrite, DEL deletes
+ * at the caret, BACKSPACE deletes before it, printable keys insert or
+ * overwrite at the caret. The whole input row is repainted after every
+ * edit, so no stale glyph can remain behind the text. ENTER confirms
  * the entry.
  *
  * @param[out] directory Buffer to receive the confirmed directory path.
  *                       Must be at least 80 bytes.
- * @note Editing is limited to the visible width of the input field.
+ * @note The caret is an underline in insert mode and a full block in
+ *       overwrite mode; both shapes are provided by video.c. Editing is
+ *       capped at the visible field width.
  */
 void setup_directory_menu(char *directory) {
     char input[80];
     int pos;
+    int len;
     int key;
     int done = 0;
-    int i;
+    int insert_mode = 1;
     int field_x = 12;
     int field_w = 48;
     int field_y = 7;
 
     strcpy(input, g_config.windowsDir);
+    len = strlen(input);
+    pos = len;
 
     clear_screen();
     draw_main_content_area();
@@ -129,11 +161,6 @@ void setup_directory_menu(char *directory) {
     put_string_at(5, 4, "Setup is ready to install " PRODUCT_NAME " into the following directory, which", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(5, 5, "it will create on your hard disk:", (MAIN_BG << 4) | MAIN_FG);
 
-    for (i = 0; i < field_w; i++) {
-        put_char_at(field_x + i, field_y, ' ', (INPUT_BG << 4) | INPUT_FG);
-    }
-    put_string_at(field_x + 1, field_y, input, (INPUT_BG << 4) | INPUT_FG);
-
     put_string_at(5, 9, "If you want to install " PRODUCT_NAME " in a different directory and/or drive,", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(5, 10, "use the BACKSPACE key to erase the name shown above. Then type the", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(5, 11, "name of the directory where you want to store your " PRODUCT_NAME " files.", (MAIN_BG << 4) | MAIN_FG);
@@ -141,9 +168,8 @@ void setup_directory_menu(char *directory) {
     put_string_at(5, 13, "When the directory shown above is correctly named, press ENTER", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(5, 14, "to continue Setup.", (MAIN_BG << 4) | MAIN_FG);
 
-    pos = strlen(input);
-    set_cursor_pos(field_x + 1 + pos, field_y);
-    show_cursor();
+    redraw_dir_field(field_x, field_w, field_y, input, pos);
+    show_cursor_underline();
 
     while (!done) {
         if (kbhit()) {
@@ -157,22 +183,63 @@ void setup_directory_menu(char *directory) {
                 }
             } else if (key == 8) {
                 if (pos > 0) {
+                    memmove(input + pos - 1, input + pos, len - pos + 1);
                     pos--;
-                    input[pos] = '\0';
-                    put_char_at(field_x + 1 + pos, field_y, ' ', (INPUT_BG << 4) | INPUT_FG);
-                    set_cursor_pos(field_x + 1 + pos, field_y);
+                    len--;
+                    redraw_dir_field(field_x, field_w, field_y, input, pos);
                 }
             } else if (key >= 32 && key <= 126) {
-                if (pos < field_w - 1) {
-                    input[pos] = key;
-                    pos++;
-                    input[pos] = '\0';
-                    put_char_at(field_x + pos, field_y, key, (INPUT_BG << 4) | INPUT_FG);
-                    set_cursor_pos(field_x + 1 + pos, field_y);
+                if (insert_mode) {
+                    if (len < field_w - 1) {
+                        memmove(input + pos + 1, input + pos, len - pos + 1);
+                        input[pos] = (char)key;
+                        len++;
+                        pos++;
+                        redraw_dir_field(field_x, field_w, field_y, input, pos);
+                    }
+                } else {
+                    if (pos < field_w - 1) {
+                        input[pos] = (char)key;
+                        if (pos == len) {
+                            input[pos + 1] = '\0';
+                            len++;
+                        }
+                        pos++;
+                        redraw_dir_field(field_x, field_w, field_y, input, pos);
+                    }
                 }
             } else if (key == 0) {
                 key = getch();
-                if (key == 0x3B) {
+                if (key == 0x4B) {
+                    if (pos > 0) {
+                        pos--;
+                        set_cursor_pos(field_x + pos, field_y);
+                    }
+                } else if (key == 0x4D) {
+                    if (pos < len) {
+                        pos++;
+                        set_cursor_pos(field_x + pos, field_y);
+                    }
+                } else if (key == 0x47) {
+                    pos = 0;
+                    set_cursor_pos(field_x + pos, field_y);
+                } else if (key == 0x4F) {
+                    pos = len;
+                    set_cursor_pos(field_x + pos, field_y);
+                } else if (key == 0x53) {
+                    if (pos < len) {
+                        memmove(input + pos, input + pos + 1, len - pos);
+                        len--;
+                        redraw_dir_field(field_x, field_w, field_y, input, pos);
+                    }
+                } else if (key == 0x52) {
+                    insert_mode = !insert_mode;
+                    if (insert_mode) {
+                        show_cursor_underline();
+                    } else {
+                        show_cursor_block();
+                    }
+                } else if (key == 0x3B) {
                     display_help_screens("directory");
                 } else if (key == 0x3D) {
                     if (display_exit_confirmation()) {

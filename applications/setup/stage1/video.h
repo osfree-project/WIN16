@@ -27,6 +27,9 @@ struct ScreenChar {
 };
 
 /* Low-level video functions */
+void set_cursor_shape(int start_scan, int end_scan);
+void show_cursor_underline(void);
+void show_cursor_block(void);
 void set_video_mode(int mode);
 void set_cursor_pos(int x, int y);
 int get_cursor_x(void);
