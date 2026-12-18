@@ -107,8 +107,14 @@ int InfReadLine(INF_FILE_HANDLE f, LPSTR buf, int size) {
 int InfReadLine(INF_FILE_HANDLE f, LPSTR far_buf, int size) {
     char near_buf[512];
     int max_read = (size < 512) ? size : 511;
+    int len;
     if (!fgets(near_buf, max_read, f)) {
         return 0;
+    }
+    len = strlen(near_buf);
+    while (len > 0 && (near_buf[len - 1] == '\n' || near_buf[len - 1] == '\r')) {
+        len--;
+        near_buf[len] = '\0';
     }
     _fstrcpy(far_buf, near_buf);
     return 1;
@@ -315,6 +321,8 @@ LPINF_SECTION InfFindSection(HINF hInf, LPCSTR sectionName) {
                 *pEnd = '\0';
                 if (STRCMPI(lineBuf + 1, sectionName) == 0) {
                     inTarget = 1;
+                } else if (inTarget) {
+                    break;              /* next section header: stop */
                 } else {
                     inTarget = 0;
                 }
