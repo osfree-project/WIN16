@@ -253,12 +253,12 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    /* Pre-parse SETUP.INF according config */
+    preparse_inf_file();
+
     /* Display welcome screen */
     setup_welcome();
 
-    /* Pre-parse SETUP.INF according config */
-    preparse_inf_file();
-    
     /* Detect hardware */
     if (!g_config.ignore_autodetect) 
     {
