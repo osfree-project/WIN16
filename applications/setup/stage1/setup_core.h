@@ -68,9 +68,6 @@ void copy_machine_files(const SetupConfig* config);
  * Currently acts as a stub, defaulting to "nonet" and marking
  * the network as not installed. In a full implementation, this
  * would display a menu populated from the [network] section of SETUP.INF.
- *
- * @param[in,out] config Pointer to the SetupConfig structure to update.
- *                       Sets the @c selected_network and @c network_installed fields.
  */
 void select_network();
 

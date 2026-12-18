@@ -32,6 +32,7 @@
 #include "kbdtype_list.h"
 #include "kbdtable_list.h"
 #include "file_list.h"
+#include "disk_list.h"
 
 /*!
  * @brief Global setup configuration shared by all Stage 1 modules.
@@ -1073,7 +1074,7 @@ int copy_files() {
     FileCopyEntry *current;
     char source_path[MAX_PATH];
     char dest_path[MAX_PATH];
-    char disk_path[MAX_PATH];
+    char *disk_path;
     int result;
     int total_copied = 0;
     int total_failed = 0;
@@ -1093,32 +1094,34 @@ int copy_files() {
     for (i = 0; i < disk_count; i++) {
         int disk_char = disks[i];
 
-        log_message("copy_files: Processing disk '%c'", disk_char);
+        log_message("copy_files: Processing disk '%c' (value=%d)", 
+                    (disk_char >= 32 && disk_char <= 126) ? disk_char : '?', 
+                    disk_char);
 
-        /* Build disk path */
-        if (disk_char == -1) {
-            /* Full path source - no disk prompt needed */
-            strcpy(disk_path, "");
+        /* Check if this is a full-path source (disk == -1, stored as 255) */
+        if ((unsigned char)disk_char == 255) {
+            /* Full path source - no disk prompt needed, no path construction */
+            disk_path = NULL;
         } else {
             /* Prompt user to insert disk using UI dialog */
-            if (!prompt_for_disk(disk_char)) {
+            if (!prompt_for_disk((char)disk_char)) {
                 log_message("copy_files: User cancelled for disk '%c'", disk_char);
                 return 0;
             }
-            /* Build disk path from source path or default to A: */
-            if (g_config.sourcePath[0] != '\0') {
-                strncpy(disk_path, g_config.sourcePath, sizeof(disk_path) - 1);
-                disk_path[sizeof(disk_path) - 1] = '\0';
-            } else {
-                /* Default to drive letter with colon */
-                sprintf(disk_path, "%c:", disk_char);
+            /* Get disk path from disk_list */
+            disk_path = get_disk_path(disk_char);
+            if (!disk_path || disk_path[0] == '\0') {
+                log_message("copy_files: ERROR - No path for disk '%c'", disk_char);
+                if (disk_path) free(disk_path);
+                return 0;
             }
         }
 
         /* Get entries for this disk */
-        entries = file_list_get_entries_by_disk(disk_char);
+        entries = file_list_get_entries_by_disk((char)disk_char);
         if (!entries) {
             log_message("copy_files: No entries for disk '%c'", disk_char);
+            if (disk_path) free(disk_path);
             continue;
         }
 
@@ -1126,7 +1129,7 @@ int copy_files() {
         current = entries;
         while (current) {
             /* Build source path */
-            if (disk_char == -1) {
+            if ((unsigned char)disk_char == 255) {
                 /* Full path - use source_name as-is */
                 strncpy(source_path, current->source_name, sizeof(source_path) - 1);
                 source_path[sizeof(source_path) - 1] = '\0';
@@ -1154,6 +1157,7 @@ int copy_files() {
 
         /* Free entries for this disk */
         file_list_free_entries(entries);
+        if (disk_path) free(disk_path);
     }
 
     log_message("copy_files: Completed - copied %d files, failed %d", total_copied, total_failed);
