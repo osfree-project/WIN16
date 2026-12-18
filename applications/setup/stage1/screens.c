@@ -102,51 +102,52 @@ int setup_type_menu(void) {
 /*!
  * @brief Displays the directory-selection screen with an editable input box.
  *
- * Shows the recommended installation directory and allows the user to
- * modify it character by character. ENTER confirms the entry.
+ * Shows the installation directory taken from g_config.windowsDir and
+ * allows the user to modify it character by character. ENTER confirms
+ * the entry.
  *
  * @param[out] directory Buffer to receive the confirmed directory path.
  *                       Must be at least 80 bytes.
+ * @note Editing is limited to the visible width of the input field.
  */
 void setup_directory_menu(char *directory) {
     char input[80];
-    char* default_dir = "C:\\WINDOWS";
     int pos;
     int key;
     int done = 0;
     int i;
-    
-    strcpy(input, default_dir);
-    
+    int field_x = 12;
+    int field_w = 48;
+    int field_y = 7;
+
+    strcpy(input, g_config.windowsDir);
+
     clear_screen();
     draw_main_content_area();
     draw_standard_header();
-    
-    put_string_at(8, 5, "Setup is ready to install " PRODUCT_NAME " into the following", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 6, "directory, which it will create on your hard disk:", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 8, PRODUCT_NAME " directory:", (MAIN_BG << 4) | MAIN_FG);
-    
-    for (i = 0; i < 40; i++) {
-        put_char_at(25 + i, 9, ' ', (INPUT_BG << 4) | INPUT_FG);
+
+    put_string_at(5, 4, "Setup is ready to install " PRODUCT_NAME " into the following directory, which", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(5, 5, "it will create on your hard disk:", (MAIN_BG << 4) | MAIN_FG);
+
+    for (i = 0; i < field_w; i++) {
+        put_char_at(field_x + i, field_y, ' ', (INPUT_BG << 4) | INPUT_FG);
     }
-    
-    put_string_at(25, 9, input, (INPUT_BG << 4) | INPUT_FG);
-    
-    put_string_at(8, 12, "If you want to install " PRODUCT_NAME " in a different directory", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 13, "and/or drive, use the BACKSPACE key to erase the name", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 14, "shown above. Then type the name of the directory where", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 15, "you want to store your " PRODUCT_NAME " files.", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 17, "When the directory shown above is correctly named,", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 18, "press ENTER to continue Setup.", (MAIN_BG << 4) | MAIN_FG);
-    
+    put_string_at(field_x + 1, field_y, input, (INPUT_BG << 4) | INPUT_FG);
+
+    put_string_at(5, 9, "If you want to install " PRODUCT_NAME " in a different directory and/or drive,", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(5, 10, "use the BACKSPACE key to erase the name shown above. Then type the", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(5, 11, "name of the directory where you want to store your " PRODUCT_NAME " files.", (MAIN_BG << 4) | MAIN_FG);
+
+    put_string_at(5, 13, "When the directory shown above is correctly named, press ENTER", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(5, 14, "to continue Setup.", (MAIN_BG << 4) | MAIN_FG);
+
     pos = strlen(input);
-    set_cursor_pos(25 + pos, 9);
+    set_cursor_pos(field_x + 1 + pos, field_y);
     show_cursor();
-    
+
     while (!done) {
         if (kbhit()) {
             key = getch();
-            
             if (key == 13) {
                 strcpy(directory, input);
                 done = 1;
@@ -158,16 +159,16 @@ void setup_directory_menu(char *directory) {
                 if (pos > 0) {
                     pos--;
                     input[pos] = '\0';
-                    put_char_at(25 + pos, 9, ' ', (INPUT_BG << 4) | INPUT_FG);
-                    set_cursor_pos(25 + pos, 9);
+                    put_char_at(field_x + 1 + pos, field_y, ' ', (INPUT_BG << 4) | INPUT_FG);
+                    set_cursor_pos(field_x + 1 + pos, field_y);
                 }
             } else if (key >= 32 && key <= 126) {
-                if (pos < 79) {
+                if (pos < field_w - 1) {
                     input[pos] = key;
                     pos++;
                     input[pos] = '\0';
-                    put_char_at(25 + pos - 1, 9, key, (INPUT_BG << 4) | INPUT_FG);
-                    set_cursor_pos(25 + pos, 9);
+                    put_char_at(field_x + pos, field_y, key, (INPUT_BG << 4) | INPUT_FG);
+                    set_cursor_pos(field_x + 1 + pos, field_y);
                 }
             } else if (key == 0) {
                 key = getch();
@@ -182,7 +183,6 @@ void setup_directory_menu(char *directory) {
         }
         delay(50);
     }
-    
     hide_cursor();
 }
 

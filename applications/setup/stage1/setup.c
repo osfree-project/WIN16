@@ -233,7 +233,7 @@ int main(int argc, char *argv[])
     
     /* Initialize UI */
     init_ui();
-    clear_screen();
+    clear_screen_direct();
 
     /* Load INF file */
     if (g_config.inf_filename[0] == '\0')
@@ -252,6 +252,8 @@ int main(int argc, char *argv[])
         log_close();
         return 1;
     }
+
+    setup_loading_screen();
 
     /* Pre-parse SETUP.INF according config */
     preparse_inf_file();
@@ -307,8 +309,6 @@ int main(int argc, char *argv[])
     /* Setup directories */
     setup_directories();
     
-    /* Show loading screen */
-    setup_loading_screen();
 
     /* parse SETUP.INF according config */
     parse_inf_file();

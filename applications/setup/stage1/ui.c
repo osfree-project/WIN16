@@ -97,7 +97,7 @@ void clear_screen(void) {
  *             SCREEN_WIDTH (a resulting width of 0 returns without drawing).
  *  @param [in] height Box height in rows; reduced so y+height fits
  *             SCREEN_HEIGHT (a resulting height of 0 returns without drawing).
- *  Colour is hardcoded (WHITE<<4)|BLACK — the box ignores MAIN_BG/HEADER_BG
+ *  Colour is hardcoded (LIGHTGRAY<<4)|BLACK — the box ignores MAIN_BG/HEADER_BG
  *  by current code, not by omission.
  */
 void draw_box(int x, int y, int width, int height) {

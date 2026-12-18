@@ -91,7 +91,7 @@ void display_message(const char *message) {
     
     draw_box(x, y, width, height);
     
-    put_string_at(x + 2, y + 2, message, (WHITE << 4) | BLACK);
+    put_string_at(x + 2, y + 2, message, (LIGHTGRAY << 4) | BLACK);
     
     put_string_at(x + (width - 2) / 2, y + height - 2, "OK", (HIGHLIGHT_BG << 4) | HIGHLIGHT_FG);
     
