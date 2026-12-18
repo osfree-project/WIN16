@@ -11,74 +11,55 @@
 #include "log.h"
 
 /*!
- * @brief Detects the installed CPU family via flag-toggle tests.
- *
- * Toggles bit 14 of FLAGS to distinguish 8086 from 286-or-better,
- * then runs a second flag test to separate 286 from 386. Logs the
- * detected family.
- *
- * @return Detected CPU family code.
- * @retval 0 CPU_8086 (8086/8088).
- * @retval 1 CPU_286.
- * @retval 2 CPU_386 or better.
- *
- * @note The 286/386 separation toggles bit 14 (0x4000) rather than the
- *       EFLAGS alignment-check bit 18; on real hardware this may not
- *       distinguish 286 from 386 as the in-code comment implies.
- */
-int detect_cpu_type() {
-    unsigned short flags1, flags2;
-    
+ @brief Detects the installed CPU family via FLAGS bit tests.
+ Test 1 reads bits 12-15 of FLAGS: on 8086/8088 they are hardwired
+ to 1, on 286 and above they read as 0. Test 2 tries to set the IOPL
+ bits (12-13) via POPF: on 286 in real mode POPF cannot modify IOPL,
+ on 386 and above it can, so a stuck IOPL identifies a 286 while a
+ writable IOPL identifies 386 or better. Only 16-bit instructions are
+ used, so no invalid-opcode exception can occur on any supported CPU.
+ @return Detected CPU family code.
+ @retval 0 CPU_8086 (8086/8088).
+ @retval 1 CPU_286.
+ @retval 2 CPU_386 or better.
+*/
+int detect_cpu_type(void) {
+    unsigned short flags_mask;
+    unsigned short iopl_result;
+
+    /* Test 1: 8086 vs 286+ via FLAGS bits 12-15 */
     _asm {
         pushf
         pop ax
-        mov flags1, ax
-        xor ax, 0x4000
+        mov flags_mask, ax
+        and flags_mask, 0F000h
+    }
+    if (flags_mask == 0xF000) {
+        log_message("CPU detected: 8086");
+        return 0; /* CPU_8086 */
+    }
+
+    /* Test 2: 286 vs 386+ via IOPL stick test, 16-bit only */
+    _asm {
+        pushf
+        pop ax
+        mov bx, ax          ; save original FLAGS
+        or  ax, 3000h       ; request IOPL = 3
         push ax
         popf
         pushf
         pop ax
-        mov flags2, ax
-        push flags1
-        popf
+        mov iopl_result, ax
+        push bx
+        popf                ; restore original FLAGS
+        and iopl_result, 3000h
     }
-    
-    if ((flags1 ^ flags2) & 0x4000) {
-        /* 286 or better detected */
-        unsigned int result;
-        
-        _asm {
-            ; Try to toggle AC bit in EFLAGS (bit 18) - only works on 386+
-            pushf
-            pushf
-            pop ax
-            mov bx, ax
-            xor ax, 4000h   ; Try to change bit 18 (AC flag)
-            push ax
-            popf
-            pushf
-            pop ax
-            popf
-            cmp ax, bx
-            je not_386
-            mov result, 2   ; 386 detected
-            jmp done
-        not_386:
-            mov result, 1   ; 286 detected  
-        done:
-        }
-        
-        if (result == 2) {
-            log_message("CPU detected: 386");
-            return 2; /* CPU_386 */
-        } else {
-            log_message("CPU detected: 286");
-            return 1; /* CPU_286 */
-        }
+    if (iopl_result != 0) {
+        log_message("CPU detected: 386");
+        return 2; /* CPU_386 */
     }
-    
-    log_message("CPU detected: 8086");
-    return 0; /* CPU_8086 */
+    log_message("CPU detected: 286");
+    return 1; /* CPU_286 */
 }
 
 /*!
