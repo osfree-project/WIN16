@@ -155,3 +155,25 @@ void kbdtype_list_free(void) {
 
     log_message("kbdtype_list_free: Keyboard type list cleared");
 }
+
+/*!
+@brief Returns the keyboard type entry at position @p index (zero-based).
+Walks the list from the head. The returned pointer refers to a node
+owned by the list; the caller must not free it.
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching KbdTypeEntry, or NULL when the index
+    is out of range.
+@retval NULL The index is negative or >= kbdtype_list_count().
+*/
+KbdTypeEntry *kbdtype_list_get(int index) {
+    KbdTypeEntry *current = kbdtype_list_head;
+    int i;
+
+    if (index < 0 || index >= kbdtype_list_size) {
+        return NULL;
+    }
+    for (i = 0; i < index && current != NULL; i++) {
+        current = current->next;
+    }
+    return current;
+}

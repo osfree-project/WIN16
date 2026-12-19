@@ -152,3 +152,25 @@ void kbdtable_list_free(void) {
     kbdtable_list_head = NULL;
     kbdtable_list_size = 0;
 }
+
+/*!
+@brief Returns the keyboard table entry at position @p index (zero-based).
+Walks the list from the head. The returned pointer refers to a node
+owned by the list; the caller must not free it.
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching KbdTableEntry, or NULL when the index
+    is out of range.
+@retval NULL The index is negative or >= kbdtable_list_count().
+*/
+KbdTableEntry *kbdtable_list_get(int index) {
+    KbdTableEntry *current = kbdtable_list_head;
+    int i;
+
+    if (index < 0 || index >= kbdtable_list_size) {
+        return NULL;
+    }
+    for (i = 0; i < index && current != NULL; i++) {
+        current = current->next;
+    }
+    return current;
+}

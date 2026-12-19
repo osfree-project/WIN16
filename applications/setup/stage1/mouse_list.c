@@ -190,3 +190,24 @@ void mouse_list_free(void) {
     log_message("mouse_list_free: Mouse list cleared");
 }
 
+/*!
+@brief Returns the mouse entry at position @p index (zero-based).
+Walks the list from the head. The returned pointer refers to a node
+owned by the list; the caller must not free it.
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching MouseEntry, or NULL when the index
+    is out of range.
+@retval NULL The index is negative or >= mouse_list_count().
+*/
+MouseEntry *mouse_list_get(int index) {
+    MouseEntry *current = mouse_list_head;
+    int i;
+
+    if (index < 0 || index >= mouse_list_count_value) {
+        return NULL;
+    }
+    for (i = 0; i < index && current != NULL; i++) {
+        current = current->next;
+    }
+    return current;
+}

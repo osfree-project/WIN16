@@ -105,4 +105,12 @@ int display_list_count(void);
  */
 void display_list_free(void);
 
+/*!
+@brief Returns the display entry at position @p index (zero-based).
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching DisplayEntry, or NULL when out of range.
+@retval NULL The index is negative or >= display_list_count().
+*/
+DisplayEntry *display_list_get(int index);
+
 #endif

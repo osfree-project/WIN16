@@ -19,6 +19,118 @@
 #include "video.h"
 #include "dialog.h"
 #include "disk_list.h"
+#include <dos.h>
+#include <i86.h>
+
+/*!
+ * @brief Custom 8x16 font data for the welcome-screen logo.
+ *
+ * Eight glyphs in row-major cell order (row 0 cols 0..3, row 1 cols 0..3).
+ * Each glyph is 16 bytes, one per row; MSB is the leftmost pixel.
+ * The four centre glyphs (1, 2, 5, 6) have the central yellow square
+ * OR-ed into their lower/upper rows, since it is black in the source
+ * BMP mask and must be rendered via the foreground colour of their
+ * attributes.
+ */
+static const unsigned char logo_font_data[8 * 16] = {
+    /* cell (row 0, col 0) - red quadrant, white dither dots */
+    0xAA, 0xD4, 0x61, 0x98, 0xE6, 0x50, 0xA9, 0xD4,
+    0x62, 0x98, 0xE5, 0x50, 0xAA, 0xD4, 0x61, 0x98,
+    /* cell (row 0, col 1) - red quadrant + yellow square (right half) */
+    0xA0, 0x08, 0x40, 0x10, 0x00, 0x80, 0x20, 0x48,
+    0x00, 0x10, 0x80, 0x00, 0x6F, 0x0F, 0x0F, 0x8F,
+    /* cell (row 0, col 2) - green quadrant + yellow square (left half) */
+    0xB6, 0x6D, 0x55, 0xAA, 0x92, 0x24, 0x11, 0x44,
+    0x84, 0x10, 0x10, 0x02, 0xF0, 0xF0, 0xF0, 0xF0,
+    /* cell (row 0, col 3) - green quadrant, white dither dots */
+    0xDB, 0xB6, 0x55, 0xAA, 0x49, 0x92, 0x11, 0x44,
+    0x21, 0x84, 0x41, 0x08, 0x82, 0x00, 0x00, 0x00,
+    /* cell (row 1, col 0) - magenta quadrant, white dither dots */
+    0x00, 0x00, 0x00, 0x41, 0x10, 0x82, 0x21, 0x84,
+    0x22, 0x88, 0x49, 0x92, 0x55, 0xAA, 0x6D, 0xDB,
+    /* cell (row 1, col 1) - magenta quadrant + yellow square (right half) */
+    0x0F, 0x0F, 0x0F, 0x0F, 0x40, 0x08, 0x08, 0x21,
+    0x22, 0x88, 0x24, 0x49, 0x55, 0xAA, 0xB6, 0x6D,
+    /* cell (row 1, col 2) - blue quadrant + yellow square (left half) */
+    0xF1, 0xF0, 0xF0, 0xF6, 0x00, 0x01, 0x08, 0x00,
+    0x12, 0x04, 0x01, 0x00, 0x08, 0x02, 0x10, 0x05,
+    /* cell (row 1, col 3) - blue quadrant, white dither dots */
+    0x19, 0x86, 0x2B, 0x55, 0x0A, 0xA7, 0x19, 0x46,
+    0x2B, 0x95, 0x0A, 0x67, 0x19, 0x86, 0x2B, 0x55
+};
+
+/*!
+ * @brief Loads a custom 8x16 font into VGA text mode via INT 10h, AH=11h.
+ *
+ * Open Watcom's WORDREGS has no bp member and int86x() cannot pass BP,
+ * so ES:BP is loaded directly in inline assembly; ES and BP are saved
+ * and restored around the call.
+ *
+ * @param [in] font_data  Far pointer to the font glyph data. Not modified.
+ * @param [in] num_glyphs Number of glyphs to load.
+ */
+void load_logo_font(const unsigned char far *font_data, int num_glyphs)
+{
+    unsigned int font_seg = FP_SEG(font_data);
+    unsigned int font_ofs = FP_OFF(font_data);
+    _asm {
+        push es
+        push bp
+        mov ax, 1100h
+        mov bx, 1000h        ; BH=16 bytes per glyph (8x16), BL=font block 0
+        mov cx, num_glyphs
+        mov dx, 00C0h
+        mov es, font_seg
+        mov bp, font_ofs
+        int 10h
+        pop bp
+        pop es
+    }
+}
+
+/*!
+ * @brief Attribute bytes for the eight logo cells.
+ *
+ * Each byte is (background << 4) | foreground. The four corner cells
+ * use fg=15 (white dither dots) on the quadrant-coloured background;
+ * the four centre cells use fg=14 (yellow centre) on the quadrant
+ * background. Indexed [row * 4 + col].
+ */
+static const unsigned char logo_font_attrs[2 * 4] = {
+    0x4F, 0x4F, 0x2F, 0x2F,   /* row 0: red,   red,   green, green  */
+    0x5F, 0x5F, 0x1F, 0x1F    /* row 1: magenta, magenta, blue, blue */
+};
+
+
+/*!
+ * @brief Draws the 32x32 logo at the specified text coordinates.
+ *
+ * Glyph indices are taken from a fixed row-major table that matches
+ * logo_font_data; attributes are read from logo_font_attrs so the
+ * quadrant colours and the yellow centre are defined in one place.
+ *
+ * @param [in] col Starting column (0-79).
+ * @param [in] row Starting row (0-24).
+ */
+void draw_logo(int col, int row)
+{
+    unsigned int far *video_mem = (unsigned int far *)0xB8000000UL;
+    int i;
+    int j;
+    /* Glyph indices: 0=RedDither, 1=GreenDither, 2=MagentaDither,
+       3=BlueDither, 4=BottomRight, 5=BottomLeft, 6=TopRight, 7=TopLeft */
+    unsigned char glyphs[2][4] = {
+        { 0xC0, 0xC1, 0xC2, 0xC3 },
+        { 0xC4, 0xC5, 0xC6, 0xC7 }
+    };
+    for (i = 0; i < 2; ++i) {
+        for (j = 0; j < 4; ++j) {
+            int offset = (row + i) * 80 + (col + j);
+            video_mem[offset] = (unsigned int)glyphs[i][j]
+                | ((unsigned int)logo_font_attrs[i * 4 + j] << 8);
+        }
+    }
+}
 
 /*! @brief Initialise the UI: switch to 80x25 text mode (int 10h, ah=00, al=3),
  *  hide the cursor (int 10h, ah=01, ch=0x20) and clear the screen to the
@@ -26,7 +138,9 @@
  */
 void init_ui(void) {
     set_video_mode(3);
+    enable_bright_background();
     hide_cursor();
+    load_logo_font(logo_font_data, 8);
     clear_screen_direct();
 }
 
@@ -35,42 +149,72 @@ void init_ui(void) {
  *  MAIN_BG/MAIN_FG colour pair. Row 0 is left to display_header.
  */
 void draw_standard_header(void) {
-    int i;
+    int i, j;
     const char *title = "Janus Setup";
+
+    for (j = 0; j < 4; j++)
+    {
+      for (i = 0; i < SCREEN_WIDTH; i++) {
+          put_char_at(i, j, ' ', (WHITE << 4) | BLACK);
+      }
+    }
     
-    put_string_at(1, 1, title, (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(0, 2, "\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd", (MAIN_BG << 4) | MAIN_FG);
+    draw_logo(2, 1);
+    put_string_at(8, 1, title, (WHITE << 4) | BLACK);
+    put_string_at(7, 2, "\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd", (WHITE << 4) | BLACK);
 }
 
-/*! @brief Draw the fixed footer band: clear row SCREEN_HEIGHT-1 with spaces
- *  in HEADER_BG/HEADER_FG, print "ENTER=Continue  F1=Help  F3=Exit" at
- *  x=3 and the 0xB3 separator at x=50, same colour pair.
+/*!
+ * @brief Draw the fixed footer band: clear row SCREEN_HEIGHT-1 with spaces
+ * in HEADER_BG/HEADER_FG, print "ENTER=Continue  F1=Help  F3=Exit" at
+ * x=2 and the 0xB3 separator at x=50, same colour pair. The keywords
+ * ENTER, F1 and F3 are rendered in red on the white background for
+ * visual emphasis; the rest of the text is black on white.
  */
 void draw_standard_footer(void) {
     int i;
-    const char *footer = "ENTER=Continue  F1=Help  F3=Exit";
+    int x = 2;
+    int white_bg = WHITE << 4;
     
     for (i = 0; i < SCREEN_WIDTH; i++) {
-        put_char_at(i, SCREEN_HEIGHT - 1, ' ', (HEADER_BG << 4) | HEADER_FG);
+        put_char_at(i, SCREEN_HEIGHT - 1, ' ', white_bg | BLACK);
     }
     
-    put_string_at(3, SCREEN_HEIGHT - 1, footer, (HEADER_BG << 4) | HEADER_FG);
-    put_string_at(50, SCREEN_HEIGHT - 1, "\xb3", (HEADER_BG << 4) | HEADER_FG);
+    /* "ENTER" in red */
+    put_string_at(x, SCREEN_HEIGHT - 1, "ENTER", white_bg | RED);
+    x += 5;
+    /* "=Continue  " in black */
+    put_string_at(x, SCREEN_HEIGHT - 1, "=Continue  ", white_bg | BLACK);
+    x += 11;
+    /* "F1" in red */
+    put_string_at(x, SCREEN_HEIGHT - 1, "F1", white_bg | RED);
+    x += 2;
+    /* "=Help  " in black */
+    put_string_at(x, SCREEN_HEIGHT - 1, "=Help  ", white_bg | BLACK);
+    x += 7;
+    /* "F3" in red */
+    put_string_at(x, SCREEN_HEIGHT - 1, "F3", white_bg | RED);
+    x += 2;
+    /* "=Exit" in black */
+    put_string_at(x, SCREEN_HEIGHT - 1, "=Exit", white_bg | BLACK);
+    
+    /* Separator at x=50 */
+    put_string_at(50, SCREEN_HEIGHT - 1, "\xb3", white_bg | BLACK);
 }
 
 /*! @brief Fill the content pane (rows 1 to SCREEN_HEIGHT-2 inclusive) with
  *  space characters in the MAIN colour; header row 0 and footer row are
- *  left untouched. Used as the blank background before a screen redraw.
+ *  left untouched. Starts from column 21 to preserve the left stage panel.
  */
 void draw_main_content_area(void) {
     int i, j;
-    
-    for (i = 1; i < SCREEN_HEIGHT - 1; i++) {
-        for (j = 0; j < SCREEN_WIDTH; j++) {
+    for (i = 5; i < SCREEN_HEIGHT - 1; i++) {
+        for (j = 23; j < SCREEN_WIDTH; j++) {
             put_char_at(j, i, ' ', (MAIN_BG << 4) | MAIN_FG);
         }
     }
 }
+
 
 /*! @brief Convenience composite: draw the standard header band and then the
  *  standard footer band. Equivalent to calling the two functions in order.
@@ -148,6 +292,7 @@ void center_text(int y, const char *text) {
     put_string_at(x, y, text, (MAIN_BG << 4) | MAIN_FG);
 }
 
+
 /*! @brief Paint a full-width header row (row 0) in HEADER_BG/HEADER_FG with
  *  `title` centred on the row.
  *  @param [in] title Title string centred on row 0; overwrites whatever the
@@ -162,6 +307,7 @@ void display_header(const char *title) {
     }
     
     put_string_at((SCREEN_WIDTH - strlen(title)) / 2, 0, title, (HEADER_BG << 4) | HEADER_FG);
+    draw_logo(60, 2);
 }
 
 /*! @brief Draw a 50-character progress bar centred on row 10: filled
@@ -388,5 +534,60 @@ int prompt_for_disk(char disk) {
             }
         }
         delay(50);
+    }
+}
+
+/*!
+ * @brief Draws the left-side stage indicator panel.
+ * Shows all setup stages vertically with the current stage highlighted.
+ * Occupies columns 0-19, full screen height.
+ *
+ * @param [in] current_stage Current stage number (0=Welcome, 1=Hardware,
+ *        2=SetupType, 3=Directory, 4=DiskCheck, 5=FileCopy, 6=Config, 7=Complete).
+ */
+void draw_stage_panel(int current_stage)
+{
+    int i;
+    int row = 5;
+    int attr_normal = (BLACK << 4) | LIGHTGRAY;
+    int attr_current = (BLACK << 4) | WHITE;
+    int attr_done = (BLACK << 4) | GREEN;
+    
+    /* Stage names */
+    const char *stages[] = {
+        "Welcome",
+        "Setup Type",
+        "Configuration",
+        "Target Directory",
+        "Disk Space Check",
+        "File Copy",
+        "Complete"
+    };
+    
+    /* Draw panel background (columns 0-20, rows 1 to SCREEN_HEIGHT-2) */
+    for (i = 0; i < 22; i++) {
+        int y;
+        for (y = 4; y < SCREEN_HEIGHT - 1; y++) {
+            put_char_at(i, y, ' ', attr_normal);
+        }
+    }
+   
+    /* Draw each stage */
+    for (i = 0; i < 7; i++) {
+        int attr;
+        char marker;
+        if (i < current_stage) {
+            attr = attr_done;
+            marker = 251;
+        } else if (i == current_stage) {
+            attr = attr_current;
+            marker = 16;
+        } else {
+            attr = attr_normal;
+            marker = ' ';
+        }
+        put_char_at(1, row, marker, attr);
+        put_string_at(3, row, stages[i], attr);
+        row += 2;
     }
 }

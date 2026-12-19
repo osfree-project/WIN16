@@ -46,4 +46,6 @@ void clear_screen_direct(void);
 void save_screen_area(int x, int y, int width, int height, struct ScreenChar far *buffer);
 void restore_screen_area(int x, int y, int width, int height, struct ScreenChar far *buffer);
 
+void enable_bright_background(void);
+
 #endif

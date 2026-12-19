@@ -192,3 +192,25 @@ void display_list_free(void) {
 
     log_message("display_list_clear: Display list cleared");
 }
+
+/*!
+@brief Returns the display entry at position @p index (zero-based).
+Walks the list from the head. The returned pointer refers to a node
+owned by the list; the caller must not free it.
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching DisplayEntry, or NULL when the index
+    is out of range.
+@retval NULL The index is negative or >= display_list_count().
+*/
+DisplayEntry *display_list_get(int index) {
+    DisplayEntry *current = display_list_head;
+    int i;
+
+    if (index < 0 || index >= display_list_size) {
+        return NULL;
+    }
+    for (i = 0; i < index && current != NULL; i++) {
+        current = current->next;
+    }
+    return current;
+}

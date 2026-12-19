@@ -37,5 +37,6 @@ void display_completion_screen(void);
 void draw_standard_header(void);
 void draw_standard_footer(void);
 void draw_main_content_area(void);
+void draw_stage_panel(int current_stage);
 
 #endif

@@ -201,3 +201,24 @@ void network_list_free(void) {
     network_list_size = 0;
 }
 
+/*!
+@brief Returns the network entry at position @p index (zero-based).
+Walks the list from the head. The returned pointer refers to a node
+owned by the list; the caller must not free it.
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching NetworkEntry, or NULL when the index
+    is out of range.
+@retval NULL The index is negative or >= network_list_count().
+*/
+NetworkEntry *network_list_get(int index) {
+    NetworkEntry *current = network_list_head;
+    int i;
+
+    if (index < 0 || index >= network_list_size) {
+        return NULL;
+    }
+    for (i = 0; i < index && current != NULL; i++) {
+        current = current->next;
+    }
+    return current;
+}

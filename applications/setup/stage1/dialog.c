@@ -146,9 +146,9 @@ int display_file_error(const char* filename) {
     
     draw_box(x, y, width, height);
     
-    put_string_at(x + 2, y + 2, file_not_found, (WHITE << 4) | BLACK);
-    put_string_at(x + 2, y + 3, filename, (WHITE << 4) | BLACK);
-    put_string_at(x + 2, y + 5, retry_cancel, (WHITE << 4) | BLACK);
+    put_string_at(x + 2, y + 2, file_not_found, (LIGHTGRAY << 4) | BLACK);
+    put_string_at(x + 2, y + 3, filename, (LIGHTGRAY << 4) | BLACK);
+    put_string_at(x + 2, y + 5, retry_cancel, (LIGHTGRAY << 4) | BLACK);
     
     while (1) {
         if (kbhit()) {

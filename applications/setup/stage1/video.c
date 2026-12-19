@@ -60,6 +60,18 @@ void set_cursor_pos(int x, int y) {
 }
 
 /*!
+ @brief Switches the VGA attribute bit 7 from blink to background intensity.
+ After this call, colours with bit 7 set (e.g. WHITE<<4) render as
+ bright backgrounds instead of blinking. Called once from init_ui().
+*/
+void enable_bright_background(void) {
+    union REGS regs;
+    regs.x.ax = 0x1003;
+    regs.x.bx = 0x0000;
+    int86(0x10, &regs, &regs);
+}
+
+/*!
  * @brief Returns the current cursor column via BIOS INT 10h, function 03h.
  *
  * @return Cursor column (0-based).

@@ -65,6 +65,12 @@ static const HelpScreen welcome_help_screens[MAX_HELP_SCREENS];
 static const int welcome_screen_count = 6;
 
 /*!
+@brief Forward declaration of the setup-type help screen.
+Defined below with the full screen content.
+*/
+static const HelpScreen setup_type_help_screen;
+
+/*!
  * @brief Forward declaration of the directory-selection help screen.
  *
  * Defined below with the full screen content.
@@ -215,6 +221,37 @@ static const HelpScreen welcome_help_screens[MAX_HELP_SCREENS] = {
 };
 
 /*!
+@brief Setup-type help screen.
+Shown when the user presses F1 on the setup-type selection screen.
+Explains the Express, Custom, and Minimum installation types and
+how to select an option.
+*/
+static const HelpScreen setup_type_help_screen = {
+19,
+{
+{ "Choosing the Type of Setup", (HELP_HEADER_BG << 4) | HELP_HEADER_FG },
+{ " ", (HELP_BG << 4) | HELP_FG },
+{ "Setup offers three ways to install " PRODUCT_NAME " on your computer:", (HELP_BG << 4) | HELP_FG },
+{ " ", (HELP_BG << 4) | HELP_FG },
+{ "Express installs the most common " PRODUCT_NAME " components. Setup", (HELP_BG << 4) | HELP_FG },
+{ "detects your system settings and chooses recommended options for", (HELP_BG << 4) | HELP_FG },
+{ "you. Choose Express if you want to install " PRODUCT_NAME " quickly.", (HELP_BG << 4) | HELP_FG },
+{ " ", (HELP_BG << 4) | HELP_FG },
+{ "Custom lets you choose which " PRODUCT_NAME " components to install", (HELP_BG << 4) | HELP_FG },
+{ "and change the system settings yourself. Choose Custom if you are", (HELP_BG << 4) | HELP_FG },
+{ "an experienced user and want control over the installation.", (HELP_BG << 4) | HELP_FG },
+{ " ", (HELP_BG << 4) | HELP_FG },
+{ "Minimum installs only the files required to run " PRODUCT_NAME ".", (HELP_BG << 4) | HELP_FG },
+{ "Choose Minimum if you have limited disk space.", (HELP_BG << 4) | HELP_FG },
+{ " ", (HELP_BG << 4) | HELP_FG },
+{ "Use the UP and DOWN ARROW keys to move the highlight to the type", (HELP_BG << 4) | HELP_FG },
+{ "of Setup you want, then press ENTER.", (HELP_BG << 4) | HELP_FG },
+{ " ", (HELP_BG << 4) | HELP_FG },
+{ "To return to Setup now, press ESC.", (HELP_BG << 4) | HELP_FG }
+}
+};
+
+/*!
  * @brief Directory-selection help screen.
  *
  * Shown when the user presses F1 on the directory-selection screen.
@@ -272,18 +309,17 @@ static const HelpScreen configuration_help_screen = {
 };
 
 /*!
- * @brief Displays context-sensitive help screens for a given topic.
- *
- * Saves the current screen state, draws the appropriate help screens,
- * and waits for user navigation. For multi-screen topics (welcome),
- * ENTER advances to the next screen and Backspace returns to the
- * previous one. ESC exits help and restores the original screen.
- *
- * @param[in] topic Help topic identifier. Recognized values:
- *                  - "directory"     — directory-selection help (1 screen)
- *                  - "configuration" — configuration-confirmation help (1 screen)
- *                  - any other       — welcome help (6 screens)
- */
+@brief Displays context-sensitive help screens for a given topic.
+Saves the current screen state, draws the appropriate help screens,
+and waits for user navigation. For multi-screen topics (welcome),
+ENTER advances to the next screen and Backspace returns to the
+previous one. ESC exits help and restores the original screen.
+@param[in] topic Help topic identifier. Recognized values:
+             - "directory"     - directory-selection help (1 screen)
+             - "configuration" - configuration-confirmation help (1 screen)
+             - "setup_type"    - setup-type selection help (1 screen)
+             - any other       - welcome help (6 screens)
+*/
 void display_help_screens(const char* topic)
 {
     int current_screen = 0;
@@ -301,6 +337,9 @@ void display_help_screens(const char* topic)
         screen_count = 1;
     } else if (strcmp(topic, "configuration") == 0) {
         screens = &configuration_help_screen;
+        screen_count = 1;
+    } else if (strcmp(topic, "setup_type") == 0) {
+        screens = &setup_type_help_screen;
         screen_count = 1;
     } else {
         screens = welcome_help_screens;

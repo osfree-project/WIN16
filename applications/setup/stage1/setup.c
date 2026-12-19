@@ -73,6 +73,8 @@ int launch_stage2()
     return 0;
 }
 
+
+
 /*!
  * @brief Prints the command-line usage and available switches.
  *
@@ -233,7 +235,6 @@ int main(int argc, char *argv[])
     
     /* Initialize UI */
     init_ui();
-    clear_screen_direct();
 
     /* Load INF file */
     if (g_config.inf_filename[0] == '\0')
@@ -261,6 +262,12 @@ int main(int argc, char *argv[])
     /* Display welcome screen */
     setup_welcome();
 
+    /* Display setup type menu */
+    setup_type = setup_type_menu();
+
+    /* Parse [machine] so detection can map the detected ID to a list index */
+    parse_machine_section();
+
     /* Detect hardware */
     if (!g_config.ignore_autodetect) 
     {
@@ -279,9 +286,21 @@ int main(int argc, char *argv[])
                     machine_id, g_config.selected_machine);
     }
     
-    /* Display setup type menu */
-    setup_type = setup_type_menu();
+
+    /* Parse the component lists reviewed on the System Information screen */
+    parse_display_section();
+    parse_mouse_section();
+    parse_kbdtype_section();
+    parse_kbdlay_section();
+    parse_language_section();
+    parse_network_section();
     
+    /* Detect setup mode */
+    detect_setup_mode();
+    
+    /* Check disk space */
+    check_disk_space();
+
     /* Get installation directory */
     setup_directory_menu(g_config.windowsDir);
     
@@ -295,12 +314,6 @@ int main(int argc, char *argv[])
         select_network();
     }
     
-    /* Detect setup mode */
-    detect_setup_mode();
-    
-    /* Check disk space */
-    check_disk_space();
-    
     /* Display configuration confirmation */
     display_configuration_confirmation(g_config.windowsDir, 
                                       setup_type == 0 ? "Express" : 
@@ -308,7 +321,6 @@ int main(int argc, char *argv[])
     
     /* Setup directories */
     setup_directories();
-    
 
     /* parse SETUP.INF according config */
     parse_inf_file();

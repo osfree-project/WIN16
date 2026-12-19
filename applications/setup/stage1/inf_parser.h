@@ -22,5 +22,19 @@ void parse_language_section(void);
 void parse_network_section(void);
 void parse_data_section(void);
 void apply_data_defaults(void);
+/*!
+@brief Parses the [disks] section into the global disk list.
+*/
+void parse_disks_section(void);
+
+/*!
+@brief Parses the [display] section into the global display list.
+*/
+void parse_display_section(void);
+
+/*!
+@brief Parses the [keyboard.tables] section into the global table list.
+*/
+void parse_kbdlay_section(void);
 
 #endif
