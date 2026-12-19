@@ -178,9 +178,13 @@ void put_char_at(int x, int y, char c, int color) {
  * @param[in] color Attribute byte.
  */
 void put_string_at(int x, int y, const char *str, int color) {
+    struct ScreenChar far *p;
     int i;
+    if (y < 0 || y >= SCREEN_HEIGHT || x < 0 || x >= SCREEN_WIDTH) return;
+    p = video_memory + y * SCREEN_WIDTH + x;
     for (i = 0; str[i] != '\0' && (x + i) < SCREEN_WIDTH; i++) {
-        put_char_at(x + i, y, str[i], color);
+        p[i].character = str[i];
+        p[i].attribute = (unsigned char)color;
     }
 }
 
@@ -229,11 +233,17 @@ void restore_screen_state(void) {
  * light-gray foreground) and resets the cursor to (0, 0).
  */
 void clear_screen_direct(void) {
-    int i, j;
-    for (i = 0; i < SCREEN_HEIGHT; i++) {
-        for (j = 0; j < SCREEN_WIDTH; j++) {
-            put_char_at(j, i, ' ', (BLUE << 4) | LIGHTGRAY);
-        }
+    _asm {
+        push es
+        push di
+        mov ax, 0B800h
+        mov es, ax
+        xor di, di
+        mov ax, 1720h       /* ' ' (0x20) | ((BLUE<<4)|LIGHTGRAY = 0x17) << 8 */
+        mov cx, 2000        /* 80 * 25 */
+        rep stosw
+        pop di
+        pop es
     }
     set_cursor_pos(0, 0);
 }

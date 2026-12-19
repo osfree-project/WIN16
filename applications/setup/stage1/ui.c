@@ -101,6 +101,34 @@ static const unsigned char logo_font_attrs[2 * 4] = {
     0x5F, 0x5F, 0x1F, 0x1F    /* row 1: magenta, magenta, blue, blue */
 };
 
+/*!
+ * @brief Fills a rectangular screen area via rep stosw.
+ * @param [in] x     Left column.
+ * @param [in] y     Top row.
+ * @param [in] w     Width in columns.
+ * @param [in] h     Height in rows.
+ * @param [in] attr  Attribute byte (bg<<4|fg); fill char is space.
+ */
+static void fill_area(int x, int y, int w, int h, unsigned char attr) {
+    int row;
+    unsigned short fill_val = (unsigned short)' ' | ((unsigned short)attr << 8);
+    for (row = 0; row < h; row++) {
+        unsigned int offs = (unsigned int)((y + row) * SCREEN_WIDTH + x) * 2;
+        _asm {
+            push es
+            push di
+            mov ax, 0B800h
+            mov es, ax
+            mov di, offs
+            mov ax, fill_val
+            mov cx, w
+            rep stosw
+            pop di
+            pop es
+        }
+    }
+}
+
 
 /*!
  * @brief Draws the 32x32 logo at the specified text coordinates.
@@ -149,16 +177,8 @@ void init_ui(void) {
  *  MAIN_BG/MAIN_FG colour pair. Row 0 is left to display_header.
  */
 void draw_standard_header(void) {
-    int i, j;
     const char *title = "Janus Setup";
-
-    for (j = 0; j < 4; j++)
-    {
-      for (i = 0; i < SCREEN_WIDTH; i++) {
-          put_char_at(i, j, ' ', (WHITE << 4) | BLACK);
-      }
-    }
-    
+    fill_area(0, 0, SCREEN_WIDTH, 4, (WHITE << 4) | BLACK);
     draw_logo(2, 1);
     put_string_at(8, 1, title, (WHITE << 4) | BLACK);
     put_string_at(7, 2, "\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd", (WHITE << 4) | BLACK);
@@ -172,13 +192,10 @@ void draw_standard_header(void) {
  * visual emphasis; the rest of the text is black on white.
  */
 void draw_standard_footer(void) {
-    int i;
     int x = 2;
     int white_bg = WHITE << 4;
     
-    for (i = 0; i < SCREEN_WIDTH; i++) {
-        put_char_at(i, SCREEN_HEIGHT - 1, ' ', white_bg | BLACK);
-    }
+    fill_area(0, SCREEN_HEIGHT - 1, SCREEN_WIDTH, 1, (unsigned char)(white_bg | BLACK));
     
     /* "ENTER" in red */
     put_string_at(x, SCREEN_HEIGHT - 1, "ENTER", white_bg | RED);
@@ -200,19 +217,6 @@ void draw_standard_footer(void) {
     
     /* Separator at x=50 */
     put_string_at(50, SCREEN_HEIGHT - 1, "\xb3", white_bg | BLACK);
-}
-
-/*! @brief Fill the content pane (rows 1 to SCREEN_HEIGHT-2 inclusive) with
- *  space characters in the MAIN colour; header row 0 and footer row are
- *  left untouched. Starts from column 21 to preserve the left stage panel.
- */
-void draw_main_content_area(void) {
-    int i, j;
-    for (i = 5; i < SCREEN_HEIGHT - 1; i++) {
-        for (j = 23; j < SCREEN_WIDTH; j++) {
-            put_char_at(j, i, ' ', (MAIN_BG << 4) | MAIN_FG);
-        }
-    }
 }
 
 
@@ -259,11 +263,12 @@ void draw_box(int x, int y, int width, int height) {
     }
     put_char_at(x + width - 1, y, 191, (LIGHTGRAY << 4) | BLACK);
     
+    if (width > 2 && height > 2) {
+        fill_area(x + 1, y + 1, width - 2, height - 2, (unsigned char)((LIGHTGRAY << 4) | BLACK));
+    }
+
     for (i = y + 1; i < y + height - 1; i++) {
         put_char_at(x, i, 179, (LIGHTGRAY << 4) | BLACK);
-        for (j = x + 1; j < x + width - 1; j++) {
-            put_char_at(j, i, ' ', (LIGHTGRAY << 4) | BLACK);
-        }
         put_char_at(x + width - 1, i, 179, (LIGHTGRAY << 4) | BLACK);
     }
     
@@ -300,11 +305,7 @@ void center_text(int y, const char *text) {
  *             modified.
  */
 void display_header(const char *title) {
-    int i;
-    
-    for (i = 0; i < SCREEN_WIDTH; i++) {
-        put_char_at(i, 0, ' ', (HEADER_BG << 4) | HEADER_FG);
-    }
+    fill_area(0, 0, SCREEN_WIDTH, 1, (unsigned char)((HEADER_BG << 4) | HEADER_FG));
     
     put_string_at((SCREEN_WIDTH - strlen(title)) / 2, 0, title, (HEADER_BG << 4) | HEADER_FG);
     draw_logo(60, 2);
@@ -329,17 +330,13 @@ void display_progress(int current, int total, const char *description) {
     int percent;
     int bars;
     char percentStr[10];
-    int i, j;
+    int i;
     
     x = (SCREEN_WIDTH - barWidth) / 2;
     percent = total > 0 ? (current * 100) / total : 0;
     bars = (percent * barWidth) / 100;
     
-    for (i = 0; i < 5; i++) {
-        for (j = 0; j < SCREEN_WIDTH; j++) {
-            put_char_at(j, y + i, ' ', (MAIN_BG << 4) | MAIN_FG);
-        }
-    }
+    fill_area(0, y, SCREEN_WIDTH, 5, (unsigned char)((MAIN_BG << 4) | MAIN_FG));
     
     put_string_at(8, y, description, (MAIN_BG << 4) | MAIN_FG);
     
@@ -403,11 +400,7 @@ int display_menu(int x, int y, int width, int height, const char *title,
     
     while (1) {
         if (redraw) {
-            for (i = y; i < y + height; i++) {
-                for (j = 0; j < SCREEN_WIDTH; j++) {
-                    put_char_at(j, i, ' ', (MAIN_BG << 4) | MAIN_FG);
-                }
-            }
+            fill_area(0, y, SCREEN_WIDTH, height, (unsigned char)((MAIN_BG << 4) | MAIN_FG));
             
             draw_box(x, y, width, height);
             
@@ -475,67 +468,6 @@ int display_menu(int x, int y, int width, int height, const char *title,
     return result;
 }
 
-/*! @brief Prompt to insert the diskette for drive `disk` ("Please insert
- *  the ..." message, with the disk label from get_disk_label) and return
- *  the dialog result (1 = diskette inserted / continue, 0 = cancel / exit;
- *  F1 = help topic "disk", F3 = exit confirmation, ESC = cancel).
- *  @param [in] disk Drive letter whose diskette is prompted for (e.g.
- *             'A'); passed to get_disk_label for the label shown in the
- *             dialog. Not modified.
- *  @return Dialog exit code: 1 (inserted/continue) or 0 (cancel/exit).
- *  @retval 1 Diskette inserted / continue: the caller proceeds with the
- *             disk in drive `disk`.
- *  @retval 0 Cancel or exit: the caller aborts the disk-prompt loop.
- */
-int prompt_for_disk(char disk) {
-    char message[256];
-    int width = 60;
-    int height = 8;
-    int x = (SCREEN_WIDTH - width) / 2;
-    int y = (SCREEN_HEIGHT - height) / 2;
-    char* insert_disk = "Please insert the";
-    char* into_drive = "into drive";
-    char* press_enter = "and press ENTER.";
-    char label_str[50];
-    
-    clear_screen();
-    draw_main_content_area();
-    
-    snprintf(message, sizeof(message), "%s %c %s '%s' %s", 
-             insert_disk, disk, into_drive, get_disk_label(disk), press_enter);
-    
-    draw_box(x, y, width, height);
-    
-    put_string_at(x + 2, y + 2, message, (LIGHTGRAY << 4) | BLACK);
-    
-    put_string_at(x + 2, y + 4, "Disk label:", (LIGHTGRAY << 4) | BLACK);
-    
-    snprintf(label_str, sizeof(label_str), "%c: %s", disk, get_disk_label(disk));
-    put_string_at(x + 2, y + 5, label_str, (LIGHTGRAY << 4) | BLACK);
-    
-    while (1) {
-        if (kbhit()) {
-            int key = getch();
-            if (key == 13) return 1;
-            if (key == 27) {
-                if (display_exit_confirmation()) {
-                    return 0;
-                }
-            }
-            if (key == 0) {
-                key = getch();
-                if (key == 0x3B) {
-                    display_help_screens("disk");
-                } else if (key == 0x3D) {
-                    if (display_exit_confirmation()) {
-                        return 0;
-                    }
-                }
-            }
-        }
-        delay(50);
-    }
-}
 
 /*!
  * @brief Draws the left-side stage indicator panel.
@@ -545,15 +477,12 @@ int prompt_for_disk(char disk) {
  * @param [in] current_stage Current stage number (0=Welcome, 1=Hardware,
  *        2=SetupType, 3=Directory, 4=DiskCheck, 5=FileCopy, 6=Config, 7=Complete).
  */
-void draw_stage_panel(int current_stage)
-{
+void draw_stage_panel(int current_stage) {
     int i;
     int row = 5;
     int attr_normal = (BLACK << 4) | LIGHTGRAY;
     int attr_current = (BLACK << 4) | WHITE;
     int attr_done = (BLACK << 4) | GREEN;
-    
-    /* Stage names */
     const char *stages[] = {
         "Welcome",
         "Setup Type",
@@ -563,16 +492,11 @@ void draw_stage_panel(int current_stage)
         "File Copy",
         "Complete"
     };
-    
-    /* Draw panel background (columns 0-20, rows 1 to SCREEN_HEIGHT-2) */
-    for (i = 0; i < 22; i++) {
-        int y;
-        for (y = 4; y < SCREEN_HEIGHT - 1; y++) {
-            put_char_at(i, y, ' ', attr_normal);
-        }
-    }
-   
-    /* Draw each stage */
+
+    /* Panel background: 22 columns (0-21), rows 4 to SCREEN_HEIGHT-2 */
+    fill_area(0, 4, 22, SCREEN_HEIGHT - 5, (unsigned char)attr_normal);
+
+
     for (i = 0; i < 7; i++) {
         int attr;
         char marker;

@@ -20,6 +20,7 @@
 #include "dialog.h"
 #include "ui.h"
 #include "video.h"
+#include  "disk_list.h "
 
 /*!
  * @brief Displays a Yes/No question dialog.
@@ -368,4 +369,85 @@ int display_exit_confirmation(void) {
     }
     
     return result;
+}
+
+/*! @brief Prompt to insert the diskette for drive @p disk.
+ *  Displays a modal dialog over the current screen (saves the underlying
+ *  area, draws a centred box, restores on exit). F1 = help topic "disk",
+ *  F3 = exit confirmation, ESC = cancel.
+ *  @param [in] disk Disk identifier character ('1'..'9'); passed to
+ *          get_disk_label for the label shown in the dialog. Not modified.
+ *  @return Dialog exit code: 1 (inserted/continue) or 0 (cancel/exit).
+ *  @retval 1 Diskette inserted / continue: the caller proceeds with the
+ *          disk identified by @p disk.
+ *  @retval 0 Cancel or exit: the caller aborts the disk-prompt loop.
+ */
+int prompt_for_disk(char disk) {
+    char message[256];
+    int width = 60;
+    int height = 8;
+    int x = (SCREEN_WIDTH - width) / 2;
+    int y = (SCREEN_HEIGHT - height) / 2;
+    char* insert_disk = "Please insert the";
+    char* into_drive = "into drive";
+    char* press_enter = "and press ENTER.";
+    char label_str[50];
+    char* label;
+    struct ScreenChar far *save_buffer;
+
+    label = get_disk_label(disk);
+
+    snprintf(message, sizeof(message), "%s %c %s '%s' %s",
+             insert_disk, disk, into_drive, label ? label : "", press_enter);
+
+    /* Save the screen area under the dialog */
+    save_buffer = (struct ScreenChar far *)_fmalloc(width * height * sizeof(struct ScreenChar));
+    if (save_buffer != NULL) {
+        save_screen_area(x, y, width, height, save_buffer);
+    }
+
+    draw_box(x, y, width, height);
+    put_string_at(x + 2, y + 2, message, (LIGHTGRAY << 4) | BLACK);
+    put_string_at(x + 2, y + 4, "Disk label:", (LIGHTGRAY << 4) | BLACK);
+    snprintf(label_str, sizeof(label_str), "%c: %s", disk, label ? label : "");
+    put_string_at(x + 2, y + 5, label_str, (LIGHTGRAY << 4) | BLACK);
+
+    if (label) free(label);
+
+    while (1) {
+        if (kbhit()) {
+            int key = getch();
+            if (key == 13) {
+                if (save_buffer != NULL) {
+                    restore_screen_area(x, y, width, height, save_buffer);
+                    _ffree(save_buffer);
+                }
+                return 1;
+            }
+            if (key == 27) {
+                if (display_exit_confirmation()) {
+                    if (save_buffer != NULL) {
+                        restore_screen_area(x, y, width, height, save_buffer);
+                        _ffree(save_buffer);
+                    }
+                    return 0;
+                }
+            }
+            if (key == 0) {
+                key = getch();
+                if (key == 0x3B) {
+                    display_help_screens("disk");
+                } else if (key == 0x3D) {
+                    if (display_exit_confirmation()) {
+                        if (save_buffer != NULL) {
+                            restore_screen_area(x, y, width, height, save_buffer);
+                            _ffree(save_buffer);
+                        }
+                        return 0;
+                    }
+                }
+            }
+        }
+        delay(50);
+    }
 }

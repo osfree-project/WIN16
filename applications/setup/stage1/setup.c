@@ -316,6 +316,9 @@ int main(int argc, char *argv[])
     /* Setup directories */
     setup_directories();
 
+    /* Parse [disks] so the copy phase can resolve source paths and labels */
+    parse_disks_section();
+
     /* parse SETUP.INF according config */
     parse_inf_file();
     

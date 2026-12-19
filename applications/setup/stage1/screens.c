@@ -62,8 +62,6 @@ void setup_welcome(void) {
     
     clear_screen();
     draw_stage_panel(0); 
-    draw_main_content_area();
-    draw_standard_header();
     
     put_string_at(24, 5,  "Welcome to Setup.", (MAIN_BG << 4) | WHITE);
     put_string_at(24, 7,  "The Setup program for " VENDOR_NAME " " PRODUCT_NAME " " PRODUCT_VERSION " prepares " PRODUCT_NAME, (MAIN_BG << 4) | MAIN_FG);
@@ -149,8 +147,6 @@ are drawn separately by draw_setup_type_options().
 static void draw_setup_type_layout(void)
 {
     clear_screen();
-    draw_standard_header();
-    draw_main_content_area();
     draw_stage_panel(1);
     put_string_at(24, 5, "Select the type of installation you want:",
                   (MAIN_BG << 4) | MAIN_FG);
@@ -269,30 +265,28 @@ by redraw_dir_field().
 */
 static void draw_directory_layout(void)
 {
-clear_screen();
-draw_standard_header();
-draw_main_content_area();
-draw_stage_panel(3);
-put_string_at(24, 5, "Setup is ready to install " PRODUCT_NAME " into the following",
-(MAIN_BG << 4) | MAIN_FG);
-put_string_at(24, 6, "directory, which it will create on your hard disk:",
-(MAIN_BG << 4) | MAIN_FG);
-put_string_at(24, 10, "If you want to install " PRODUCT_NAME " in a different",
-(MAIN_BG << 4) | MAIN_FG);
-put_string_at(24, 11, "directory and/or drive, use the BACKSPACE key to erase",
-(MAIN_BG << 4) | MAIN_FG);
-put_string_at(24, 12, "the name shown above. Then type the name of the",
-(MAIN_BG << 4) | MAIN_FG);
-put_string_at(24, 13, "directory where you want to store your " PRODUCT_NAME " files.",
-(MAIN_BG << 4) | MAIN_FG);
-put_string_at(24, 15, "When the directory shown above is correctly named,",
-(MAIN_BG << 4) | MAIN_FG);
-put_string_at(24, 16, "press ENTER to continue Setup.",
-(MAIN_BG << 4) | MAIN_FG);
-put_string_at(24, 20, "Use LEFT/RIGHT, HOME/END, INS and DEL to edit the name,",
-(MAIN_BG << 4) | MAIN_FG);
-put_string_at(24, 21, "then press ENTER to continue.",
-(MAIN_BG << 4) | MAIN_FG);
+    clear_screen();
+    draw_stage_panel(3);
+    put_string_at(24, 5, "Setup is ready to install " PRODUCT_NAME " into the following",
+    (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 6, "directory, which it will create on your hard disk:",
+    (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 10, "If you want to install " PRODUCT_NAME " in a different",
+    (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 11, "directory and/or drive, use the BACKSPACE key to erase",
+    (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 12, "the name shown above. Then type the name of the",
+    (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 13, "directory where you want to store your " PRODUCT_NAME " files.",
+    (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 15, "When the directory shown above is correctly named,",
+    (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 16, "press ENTER to continue Setup.",
+    (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 20, "Use LEFT/RIGHT, HOME/END, INS and DEL to edit the name,",
+    (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 21, "then press ENTER to continue.",
+    (MAIN_BG << 4) | MAIN_FG);
 }
 
 /*!
@@ -336,18 +330,19 @@ shape are repainted.
   overwrite mode; both shapes are provided by video.c. Editing is
   capped at the visible field width.
 */
-void setup_directory_menu(char *directory) {
-char input[80];
-int pos;
-int len;
-int key;
-int done = 0;
-int redraw = 1;
-int insert_mode = 1;
-int field_x = 24;
-int field_w = 54;
-int field_y = 8;
-strcpy(input, g_config.windowsDir);
+void setup_directory_menu(char *directory) 
+{
+ char input[80];
+ int pos;
+ int len;
+ int key;
+ int done = 0;
+ int redraw = 1;
+ int insert_mode = 1;
+ int field_x = 24;
+ int field_w = 54;
+ int field_y = 8;
+ strcpy(input, g_config.windowsDir);
  len = strlen(input);
  pos = len;
  while (!done) {
@@ -802,8 +797,6 @@ draw_standard_header() repaints rows 0-3.
 static void draw_sysinfo_layout(void)
 {
     clear_screen();
-    draw_standard_header();
-    draw_main_content_area();
     draw_stage_panel(2);
 
     put_string_at(24, 4, "Setup has determined that your system includes the",
@@ -1142,8 +1135,6 @@ void display_configuration_confirmation(const char *windows_dir,
 void display_completion_screen(void) {
     int i;
     clear_screen();
-    draw_main_content_area();
-    draw_standard_header();
     
     put_string_at(8, 10, "Setup is complete.", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 12, "Please remove any disks from your drives and", (MAIN_BG << 4) | MAIN_FG);

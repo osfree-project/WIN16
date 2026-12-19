@@ -1253,31 +1253,6 @@ void preparse_inf_file() {
     parse_data_section();
     apply_data_defaults();
 
-#if 0    
-    /* Parse disks section */
-    parse_disks_section();
-    
-    /* Parse machine section */
-    parse_machine_section();
-    
-    /* Parse display section */
-    parse_display_section();
-    
-    /* Parse mouse section */
-    parse_mouse_section();
-    
-    /* Parse keyboard type section */
-    parse_kbdtype_section();
-    
-    /* Parse keyboard table section */
-    parse_kbdlay_section();
-    
-    /* Parse language section */
-    parse_language_section();
-    
-    /* Parse network section */
-    parse_network_section();
-#endif    
     log_message("preparse_inf_file: INF file pre-parsing completed");
 }
 

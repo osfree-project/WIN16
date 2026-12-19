@@ -1078,6 +1078,7 @@ int copy_files() {
     int result;
     int total_copied = 0;
     int total_failed = 0;
+    int current_disk = -1;
 
     log_message("copy_files: Starting file copy using file list system");
 
@@ -1098,18 +1099,22 @@ int copy_files() {
                     (disk_char >= 32 && disk_char <= 126) ? disk_char : '?', 
                     disk_char);
 
-        /* Check if this is a full-path source (disk == -1, stored as 255) */
-        if ((unsigned char)disk_char == 255) {
-            /* Full path source - no disk prompt needed, no path construction */
-            disk_path = NULL;
-        } else {
-            /* Prompt user to insert disk using UI dialog */
+    /* Check if this is a full-path source (disk == -1, stored as 255) */
+    if ((unsigned char)disk_char == 255) {
+        /* Full path source - no disk prompt needed, no path construction */
+        disk_path = NULL;
+    } else {
+        /* Prompt only when switching to a different physical disk */
+        if (disk_char != current_disk) {
             if (!prompt_for_disk((char)disk_char)) {
                 log_message("copy_files: User cancelled for disk '%c'", disk_char);
                 return 0;
             }
-            /* Get disk path from disk_list */
-            disk_path = get_disk_path(disk_char);
+            current_disk = disk_char;
+        }
+
+      /* Get disk path from disk_list */
+      disk_path = get_disk_path(disk_char);
             if (!disk_path || disk_path[0] == '\0') {
                 log_message("copy_files: ERROR - No path for disk '%c'", disk_char);
                 if (disk_path) free(disk_path);
