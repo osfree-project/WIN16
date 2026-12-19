@@ -804,7 +804,7 @@ static void draw_sysinfo_layout(void)
     clear_screen();
     draw_standard_header();
     draw_main_content_area();
-    draw_stage_panel(3);
+    draw_stage_panel(2);
 
     put_string_at(24, 4, "Setup has determined that your system includes the",
                   (MAIN_BG << 4) | MAIN_FG);

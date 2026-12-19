@@ -295,11 +295,10 @@ int main(int argc, char *argv[])
     parse_language_section();
     parse_network_section();
     
-    /* Detect setup mode */
-    detect_setup_mode();
-    
-    /* Check disk space */
-    check_disk_space();
+    /* Display configuration confirmation */
+    display_configuration_confirmation(g_config.windowsDir, 
+                                      setup_type == 0 ? "Express" : 
+                                      setup_type == 1 ? "Custom" : "Minimum");
 
     /* Get installation directory */
     setup_directory_menu(g_config.windowsDir);
@@ -307,17 +306,12 @@ int main(int argc, char *argv[])
     /* Update system directories based on Janus directory */
     sprintf(g_config.systemDir, "%s\\SYSTEM", g_config.windowsDir);
     sprintf(g_config.tempDir, "%s\\TEMP", g_config.windowsDir);
+
+    /* Detect setup mode */
+    detect_setup_mode();
     
-    /* Select network if needed */
-    if (g_config.network_setup) 
-    {
-        select_network();
-    }
-    
-    /* Display configuration confirmation */
-    display_configuration_confirmation(g_config.windowsDir, 
-                                      setup_type == 0 ? "Express" : 
-                                      setup_type == 1 ? "Custom" : "Minimum");
+    /* Check disk space */
+    check_disk_space();
     
     /* Setup directories */
     setup_directories();
