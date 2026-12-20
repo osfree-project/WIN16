@@ -1177,3 +1177,70 @@ void display_completion_screen(void) {
         delay(50);
     }
 }
+
+/*!
+ * @brief Returns the INF key of the confirmed display selection.
+ *
+ * Reads the static selection array left behind by
+ * display_configuration_confirmation(). The far name of the selected
+ * display entry is copied into a static near buffer on every call, so
+ * the returned pointer stays valid until the next call.
+ *
+ * @return Near pointer to a static buffer holding the display key.
+ * @retval "" The display list is empty or the selected entry has no name.
+ */
+const char *sysinfo_get_display_key(void)
+{
+    static char key[64];
+    DisplayEntry *entry;
+
+    key[0] = '\0';
+    entry = display_list_get(sysinfo_choice[SYSINFO_DISPLAY]);
+    if (entry != NULL && entry->name != NULL) {
+        sysinfo_copy(key, sizeof(key), entry->name);
+    }
+    return key;
+}
+
+/*!
+ * @brief Copies the confirmed display and mouse driver file names.
+ *
+ * Takes the driver_file field of the confirmed display and mouse
+ * selections, strips the source-disk prefix and copies the plain file
+ * names into the caller buffers. A buffer receives an empty string
+ * when the corresponding list is empty, the entry is absent or the
+ * field is NULL.
+ *
+ * @param[out] display_drv Buffer for the display driver file name.
+ * @param[in]  display_size Capacity of @p display_drv in bytes.
+ * @param[out] mouse_drv    Buffer for the mouse driver file name.
+ * @param[in]  mouse_size   Capacity of @p mouse_drv in bytes.
+ */
+void sysinfo_get_confirmed_drivers(char *display_drv, int display_size,
+                                   char *mouse_drv, int mouse_size)
+{
+    DisplayEntry *display;
+    MouseEntry *mouse;
+    char work[128];
+
+    if (display_drv != NULL && display_size > 0) {
+        display_drv[0] = '\0';
+        display = display_list_get(sysinfo_choice[SYSINFO_DISPLAY]);
+        if (display != NULL && display->driver_file != NULL) {
+            sysinfo_copy(work, sizeof(work), display->driver_file);
+            remove_disk_prefix(work);
+            strncpy(display_drv, work, (size_t)(display_size - 1));
+            display_drv[display_size - 1] = '\0';
+        }
+    }
+    if (mouse_drv != NULL && mouse_size > 0) {
+        mouse_drv[0] = '\0';
+        mouse = mouse_list_get(sysinfo_choice[SYSINFO_MOUSE]);
+        if (mouse != NULL && mouse->driver_file != NULL) {
+            sysinfo_copy(work, sizeof(work), mouse->driver_file);
+            remove_disk_prefix(work);
+            strncpy(mouse_drv, work, (size_t)(mouse_size - 1));
+            mouse_drv[mouse_size - 1] = '\0';
+        }
+    }
+}

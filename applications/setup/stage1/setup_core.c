@@ -33,6 +33,7 @@
 #include "kbdtable_list.h"
 #include "file_list.h"
 #include "disk_list.h"
+#include "screens.h"
 
 /*!
  * @brief Global setup configuration shared by all Stage 1 modules.
@@ -595,17 +596,23 @@ static int resolve_keyboard_dll(char *buffer, int bufsize) {
 }
 
 /*!
- * @brief Creates initial WIN.INI and SYSTEM.INI files for a new installation.
- *
- * Skipped in upgrade mode. SYSTEM.INI driver and font entries are chosen
- * from the detected CPU type. The keyboard layout DLL, when required by
- * the selected machine type or by [data].defkeydll, is written as an
- * additional keyboard.dll entry.
- */
+@brief Creates initial WIN.INI and SYSTEM.INI files for a new installation.
+Skipped in upgrade mode. SYSTEM.INI display and mouse driver entries are
+taken from the confirmed System Information selections; the font triple
+follows the display family (EGA family gets EGA fonts, VGA family gets
+VGA fonts) and falls back to the CPU-based default for any other family.
+The keyboard layout DLL, when required by the selected machine type or
+by [data].defkeydll, is written as an additional keyboard.dll entry.
+*/
 void setup_configuration() {
     char wininiPath[80];
     char systeminiPath[80];
     char kbd_dll_name[80];
+    char display_drv[80];
+    char mouse_drv[80];
+    const char *disp_key;
+    int ega_family;
+    int vga_family;
     FILE *winini, *systemini;
 
     /* Only create configuration files for new installations */
@@ -613,76 +620,88 @@ void setup_configuration() {
         log_message("Skipping configuration file creation for upgrade mode");
         return;
     }
-
-    sprintf(wininiPath, "%s\\WIN.INI", g_config.windowsDir);
-    winini = fopen(wininiPath, "w");
+    sprintf(wininiPath,  "%s\\WIN.INI", g_config.windowsDir);
+    winini = fopen(wininiPath,  "w");
     if (winini) {
-        log_message("Creating WIN.INI");
-        fprintf(winini, "[Windows]\n");
-        fprintf(winini, "load=\n");
-        fprintf(winini, "run=\n");
-        fprintf(winini, "Beep=yes\n");
-        fprintf(winini, "Spooler=yes\n");
-        fprintf(winini, "NullPort=None\n");
-        fprintf(winini, "BorderWidth=3\n");
-        fprintf(winini, "CursorBlinkRate=530\n");
-        fprintf(winini, "DoubleClickSpeed=452\n");
-        fprintf(winini, "Programs=com exe bat pif\n");
-        fprintf(winini, "Documents=\n");
-        fprintf(winini, "DeviceNotSelectedTimeout=15\n");
-        fprintf(winini, "TransmissionRetryTimeout=45\n");
+        log_message( "Creating WIN.INI");
+        fprintf(winini,  "[Windows]\n");
+        fprintf(winini,  "load=\n");
+        fprintf(winini,  "run=\n");
+        fprintf(winini,  "Beep=yes\n");
+        fprintf(winini,  "Spooler=yes\n");
+        fprintf(winini,  "NullPort=None\n");
+        fprintf(winini,  "BorderWidth=3\n");
+        fprintf(winini,  "CursorBlinkRate=530\n");
+        fprintf(winini,  "DoubleClickSpeed=452\n");
+        fprintf(winini,  "Programs=com exe bat pif\n");
+        fprintf(winini,  "Documents=\n");
+        fprintf(winini,  "DeviceNotSelectedTimeout=15\n");
+        fprintf(winini,  "TransmissionRetryTimeout=45\n");
         fclose(winini);
     } else {
-        log_message("Error: Cannot create WIN.INI");
+        log_message( "Error: Cannot create WIN.INI");
     }
-
     sprintf(systeminiPath, "%s\\SYSTEM.INI", g_config.windowsDir);
     systemini = fopen(systeminiPath, "w");
     if (systemini) {
         log_message("Creating SYSTEM.INI");
         fprintf(systemini, "[boot]\n");
         fprintf(systemini, "shell=progman.exe\n");
-
-        switch (g_config.cpu_type) {
-            case 2: /* CPU_386 */
-                fprintf(systemini, "display.drv=vga.drv\n");
-                fprintf(systemini, "keyboard.drv=keyboard.drv\n");
-                fprintf(systemini, "mouse.drv=mouse.drv\n");
-                fprintf(systemini, "fixedfon.fon=vgafix.fon\n");
-                fprintf(systemini, "fonts.fon=vgasys.fon\n");
-                fprintf(systemini, "oemfonts.fon=vgaoem.fon\n");
-                break;
-            case 1: /* CPU_286 */
-                fprintf(systemini, "display.drv=vga.drv\n");
-                fprintf(systemini, "keyboard.drv=keyboard.drv\n");
-                fprintf(systemini, "mouse.drv=mouse.drv\n");
-                fprintf(systemini, "fixedfon.fon=vgafix.fon\n");
-                fprintf(systemini, "fonts.fon=vgasys.fon\n");
-                fprintf(systemini, "oemfonts.fon=vgaoem.fon\n");
-                break;
-            case 0: /* CPU_8086 */
-            default:
-                fprintf(systemini, "display.drv=ega.drv\n");
-                fprintf(systemini, "keyboard.drv=keyboard.drv\n");
-                fprintf(systemini, "mouse.drv=mouse.drv\n");
-                fprintf(systemini, "fixedfon.fon=egafix.fon\n");
-                fprintf(systemini, "fonts.fon=egasys.fon\n");
-                fprintf(systemini, "oemfonts.fon=egaoem.fon\n");
-                break;
+        sysinfo_get_confirmed_drivers(display_drv, sizeof(display_drv),
+                                      mouse_drv, sizeof(mouse_drv));
+        disp_key = sysinfo_get_display_key();
+        ega_family = (strncmp(disp_key, "ega", 3) == 0 ||
+                      strcmp(disp_key, "sv400a") == 0);
+        vga_family = (strncmp(disp_key, "vga", 3) == 0 ||
+                      strcmp(disp_key, "ct441") == 0 ||
+                      strcmp(disp_key, "v7vga") == 0 ||
+                      strcmp(disp_key, "mcga") == 0 ||
+                      strcmp(disp_key, "8514") == 0);
+        fprintf(systemini, "display.drv=%s\n",
+                display_drv[0] != '\0' ? display_drv : "vga.drv");
+        fprintf(systemini, "keyboard.drv=keyboard.drv\n");
+        fprintf(systemini, "mouse.drv=%s\n",
+                mouse_drv[0] != '\0' ? mouse_drv : "mouse.drv");
+        if (ega_family) {
+            fprintf(systemini, "fixedfon.fon=egafix.fon\n");
+            fprintf(systemini, "fonts.fon=egasys.fon\n");
+            fprintf(systemini, "oemfonts.fon=egaoem.fon\n");
+        } else if (vga_family) {
+            fprintf(systemini, "fixedfon.fon=vgafix.fon\n");
+            fprintf(systemini, "fonts.fon=vgasys.fon\n");
+            fprintf(systemini, "oemfonts.fon=vgaoem.fon\n");
+        } else {
+            switch (g_config.cpu_type) {
+                case 2: /* CPU_386 */
+                    fprintf(systemini, "fixedfon.fon=vgafix.fon\n");
+                    fprintf(systemini, "fonts.fon=vgasys.fon\n");
+                    fprintf(systemini, "oemfonts.fon=vgaoem.fon\n");
+                    break;
+                case 1: /* CPU_286 */
+                    fprintf(systemini, "fixedfon.fon=vgafix.fon\n");
+                    fprintf(systemini, "fonts.fon=vgasys.fon\n");
+                    fprintf(systemini, "oemfonts.fon=vgaoem.fon\n");
+                    break;
+                case 0: /* CPU_8086 */
+                default:
+                    fprintf(systemini, "fixedfon.fon=egafix.fon\n");
+                    fprintf(systemini, "fonts.fon=egasys.fon\n");
+                    fprintf(systemini, "oemfonts.fon=egaoem.fon\n");
+                    break;
+            }
         }
-
         if (resolve_keyboard_dll(kbd_dll_name, sizeof(kbd_dll_name))) {
             fprintf(systemini, "keyboard.dll=%s\n", kbd_dll_name);
             log_message("SYSTEM.INI: keyboard.dll=%s", kbd_dll_name);
         } else {
             log_message("SYSTEM.INI: no keyboard.dll required");
         }
-
         fclose(systemini);
     } else {
         log_message("Error: Cannot create SYSTEM.INI");
     }
 }
+
 
 /*!
  * @brief Checks whether an INF section contains at least one key=value line.
@@ -1208,3 +1227,4 @@ int copy_files() {
 
     return 1;
 }
+
