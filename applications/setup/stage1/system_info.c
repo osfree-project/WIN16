@@ -207,3 +207,86 @@ const char* detect_machine_id(void) {
     log_message("detect_machine_id: PC/XT compatible -> ID 1");
     return "1";
 }
+
+/*!
+ * @brief Detects the active display adapter and maps it to an INF key.
+ *
+ * Tries the VGA-and-later combination-code service (INT 10h, AH=1Ah)
+ * first, then the EGA information service (INT 10h, AH=12h, BL=10h),
+ * and finally falls back to the BIOS equipment word (INT 11h) for CGA.
+ * Monochrome MDA and unknown adapters yield NULL so the caller keeps
+ * the INF-derived default.
+ *
+ * @return Near pointer to a static [display] key string: "vga",
+ *         "vgamono", "mcga", "egahires", "egamono" or "cga".
+ * @retval NULL No confident answer (MDA, Hercules or absent service).
+ */
+const char *detect_display_id(void)
+{
+    union REGS regs;
+    unsigned int equip;
+    unsigned int mode;
+
+    /* VGA and later: INT 10h AH=1Ah returns AL=1Ah when supported */
+    regs.x.ax = 0x1A00;
+    int86(0x10, &regs, &regs);
+    if (regs.h.al == 0x1A) {
+        switch (regs.h.bl) {
+            case 0x08:
+                return "vga";
+            case 0x07:
+                return "vgamono";
+            case 0x0C:
+            case 0x0B:
+                return "mcga";
+            case 0x04:
+                return "egahires";
+            case 0x05:
+                return "egamono";
+            case 0x02:
+                return "cga";
+            default:
+                return NULL;
+        }
+    }
+
+    /* EGA: INT 10h AH=12h BL=10h leaves BL in 0..3 only when present */
+    regs.x.ax = 0x1200;
+    regs.h.bl = 0x10;
+    int86(0x10, &regs, &regs);
+    if (regs.h.bl <= 3) {
+        return (regs.h.bh == 1) ? "egamono" : "egahires";
+    }
+
+    /* CGA or MDA from the BIOS equipment word */
+    int86(0x11, &regs, &regs);
+    equip = regs.x.ax;
+    mode = (equip >> 4) & 3;
+    if (mode == 1 || mode == 2) {
+        return "cga";
+    }
+    return NULL;
+}
+
+/*!
+ * @brief Detects a pointing device through the mouse driver interface.
+ *
+ * Calls INT 33h AX=0000h; a present driver returns AX=0FFFFh and the
+ * button count in BX. The detected device is reported with the generic
+ * Microsoft/PS/2 key, absence with the nomouse key.
+ *
+ * @return Near pointer to a static [pointing.device] key string:
+ *         "ps2mouse" when a driver answered INT 33h, "nomouse" when
+ *         no mouse driver is installed.
+ */
+const char *detect_mouse_id(void)
+{
+    union REGS regs;
+
+    regs.x.ax = 0x0000;
+    int86(0x33, &regs, &regs);
+    if (regs.x.ax == 0xFFFF) {
+        return "ps2mouse";
+    }
+    return "nomouse";
+}

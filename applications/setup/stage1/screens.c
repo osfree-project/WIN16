@@ -29,6 +29,7 @@
 #include "kbdtable_list.h"
 #include "language_list.h"
 #include "network_list.h"
+#include "system_info.h"
 
 /*!
  * @brief Displays the "Reading SETUP.INF..." loading screen.
@@ -714,10 +715,16 @@ static void sysinfo_apply_machine(void)
 }
 
 /*!
-@brief Presets every row from detection and from the [data] defaults.
-*/
+ * @brief Presets every row from detection and from the [data] defaults.
+ *
+ * The computer row comes from the machine detection, the display and
+ * mouse rows are overridden by the hardware probes detect_display_id()
+ * and detect_mouse_id() when they answer, and the keyboard layout,
+ * language and network rows keep their INF-derived sources.
+ */
 static void sysinfo_init_choices(void)
 {
+    const char *detected;
     int i;
 
     for (i = 0; i < SYSINFO_ROWS; i++) {
@@ -730,6 +737,16 @@ static void sysinfo_init_choices(void)
     }
 
     sysinfo_apply_machine();
+
+    detected = detect_display_id();
+    if (detected != NULL) {
+        sysinfo_choice[SYSINFO_DISPLAY] =
+            sysinfo_find(SYSINFO_DISPLAY, (const char far *)detected);
+    }
+
+    sysinfo_choice[SYSINFO_MOUSE] =
+        sysinfo_find(SYSINFO_MOUSE, (const char far *)detect_mouse_id());
+
     sysinfo_choice[SYSINFO_LANGUAGE] =
         sysinfo_find(SYSINFO_LANGUAGE, g_data.deflang);
     sysinfo_choice[SYSINFO_NETWORK] =
