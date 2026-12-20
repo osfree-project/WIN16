@@ -205,13 +205,14 @@ int copy_file(const char *source, const char *dest) {
 @brief Decompresses an SZDD LZSS stream into an open destination file.
 The source stream must already be positioned past the 14-byte header.
 Uses a 4096-byte sliding window pre-filled with spaces and starting at
-offset 4080, as defined by the Microsoft COMPRESS format. Each control
-byte carries eight flags processed least-significant bit first: a set
-bit introduces one literal byte, a clear bit introduces a two-byte
-match descriptor whose low twelve bits give the window offset and
-whose low nibble gives the match length minus three. Output is
-accumulated in a 2048-byte buffer to keep the number of write calls
-low on slow media.
+offset 4080, as defined by the Microsoft COMPRESS format. The window is
+allocated with _fmalloc() in far memory because the near heap of the
+16-bit DGROUP segment cannot hold it. Each control byte carries eight
+flags processed least-significant bit first: a set bit introduces one
+literal byte, a clear bit introduces a two-byte match descriptor whose
+low twelve bits give the window offset and whose low nibble gives the
+match length minus three. Output is accumulated in a 2048-byte buffer
+to keep the number of write calls low on slow media.
 @param[in]  src      Source stream positioned after the SZDD header.
 @param[out] dst      Destination stream opened for binary writing.
 @param[in]  out_size Expected uncompressed length from the header.
@@ -220,7 +221,7 @@ low on slow media.
 @retval 0 Out of memory, truncated input, write error, or length mismatch.
 */
 static int szdd_decompress(FILE *src, FILE *dst, unsigned long out_size) {
-    unsigned char *window;
+    unsigned char far *window;
     unsigned char out_buf[2048];
     unsigned int out_used;
     unsigned int window_pos;
@@ -235,12 +236,12 @@ static int szdd_decompress(FILE *src, FILE *dst, unsigned long out_size) {
     int b2;
     int ok;
 
-    window = (unsigned char *)malloc(4096);
+    window = (unsigned char far *)_fmalloc(4096);
     if (!window) {
         log_message("szdd_decompress: ERROR - cannot allocate window");
         return 0;
     }
-    memset(window, 0x20, 4096);
+    _fmemset(window, 0x20, 4096);
 
     out_used = 0;
     window_pos = 4096 - 16;
@@ -318,7 +319,7 @@ static int szdd_decompress(FILE *src, FILE *dst, unsigned long out_size) {
         }
     }
 
-    free(window);
+    _ffree(window);
 
     if (ok && produced != out_size) {
         log_message("szdd_decompress: ERROR - length mismatch, expected %lu, got %lu",
