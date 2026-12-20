@@ -153,4 +153,62 @@ BOOL InfParseDataLine(LPCSTR line, DATA_ENTRY FAR *entry);
  */
 void InfFreeDataEntry(DATA_ENTRY FAR *entry);
 
+/*!
+ * @brief Parsed contents of one [machine] section entry.
+ *
+ * A machine entry spans several INF lines: a header line of the form
+ * "description", "machine_id" followed by positional continuation lines
+ * (system_drv, kbd_drv, kbd_type, mouse_drv, disp_drv, sound_drv,
+ * comm_drv, himem_switch, ebios) and up to ten cookie strings. All
+ * string fields are far-allocated; release them with
+ * InfFreeMachineEntry().
+ */
+typedef struct {
+    LPSTR description;   /* human-readable machine description */
+    LPSTR machine_id;    /* numeric ID quoted on the header line */
+    LPSTR system_drv;    /* field 0; bare "system" normalised to "system.drv" */
+    LPSTR kbd_drv;       /* field 1 */
+    LPSTR kbd_type;      /* field 2; key into [keyboard.types] */
+    LPSTR mouse_drv;     /* field 3 */
+    LPSTR disp_drv;      /* field 4; key into [display] */
+    LPSTR sound_drv;     /* field 5 */
+    LPSTR comm_drv;      /* field 6 */
+    LPSTR himem_switch;  /* field 7 */
+    LPSTR ebios;         /* field 8 */
+    LPSTR cookies[10];   /* fields 9 and beyond, capped at ten */
+    int   cookie_count;  /* number of valid entries in @c cookies */
+} MACHINE_ENTRY;
+
+/*!
+ * @brief Parses one [machine] entry beginning at @p start_index.
+ *
+ * Consumes the header line and all continuation lines up to (but not
+ * including) the next header line. Comment and empty lines are skipped;
+ * inline comments on continuation lines are stripped; surrounding
+ * quotes are removed from values. Continuation values are assigned
+ * strictly positionally. The literal value "system" in field 0 is
+ * normalised to "system.drv".
+ *
+ * @param[in]  hSection    Handle to the [machine] INF section.
+ * @param[in]  start_index Index of the first line to examine.
+ * @param[out] next_index  Receives the index of the next entry, or the
+ *                         section line count when none follows. Always
+ *                         greater than @p start_index on TRUE.
+ * @param[out] entry       Structure to populate; must be zeroed by the
+ *                         caller. Release with InfFreeMachineEntry().
+ * @return TRUE when a header line was found and parsed.
+ * @retval TRUE  An entry was stored into @p entry.
+ * @retval FALSE No header line exists at or after @p start_index, or a
+ *               required allocation failed; @p entry is left zeroed.
+ */
+BOOL InfParseMachineEntry(LPINF_SECTION hSection, int start_index,
+                          int *next_index, MACHINE_ENTRY FAR *entry);
+
+/*!
+ * @brief Releases every far string in a MACHINE_ENTRY and zeroes it.
+ *
+ * @param[in,out] entry Structure to release; may be NULL or already zeroed.
+ */
+void InfFreeMachineEntry(MACHINE_ENTRY FAR *entry);
+
 #endif

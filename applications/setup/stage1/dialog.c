@@ -20,7 +20,7 @@
 #include "dialog.h"
 #include "ui.h"
 #include "video.h"
-#include  "disk_list.h "
+#include  "disk_list.h"
 
 /*!
  * @brief Displays a Yes/No question dialog.
