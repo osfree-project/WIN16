@@ -311,47 +311,49 @@ void display_header(const char *title) {
     draw_logo(60, 2);
 }
 
-/*! @brief Draw a 50-character progress bar centred on row 10: filled
+/*! @brief Draw a 48-character progress bar in the content pane: filled
  *  portion as 219-blocks (BLUE on WHITE), remainder as 176-blocks
- *  (LIGHTGRAY on BLACK), followed by a " %3d%%" label. Rows 10-14 are
- *  cleared to the MAIN colour first.
+ *  (LIGHTGRAY on BLACK), followed by a " %3d%%" label. The bar occupies
+ *  columns 25-72 on row 12, framed by brackets at columns 24 and 73;
+ *  the percentage follows at columns 74-78. Rows 10-14 are cleared to
+ *  the MAIN colour first, but only from column 23 rightwards, so the
+ *  left stage panel (columns 0-21) is never overwritten.
  *  @param [in] current Numerator: items processed so far. Values above
  *             `total` overflow the percent label only via integer division
  *             (no clamp — no write to the caller's variable).
  *  @param [in] total Denominator (total item count). 0 is guarded before
  *             the division (percent = 0, no divide-by-zero).
- *  @param [in] description Label printed at (8, 10) above the bar. Not
+ *  @param [in] description Label printed at (24, 10) above the bar. Not
  *             modified.
  */
 void display_progress(int current, int total, const char *description) {
     int y = 10;
-    int barWidth = 50;
-    int x;
+    int barWidth = 48;
+    int x = 24;
     int percent;
     int bars;
     char percentStr[10];
     int i;
-    
-    x = (SCREEN_WIDTH - barWidth) / 2;
+
     percent = total > 0 ? (current * 100) / total : 0;
     bars = (percent * barWidth) / 100;
-    
-    fill_area(0, y, SCREEN_WIDTH, 5, (unsigned char)((MAIN_BG << 4) | MAIN_FG));
-    
-    put_string_at(8, y, description, (MAIN_BG << 4) | MAIN_FG);
-    
+
+    fill_area(23, y, SCREEN_WIDTH - 23, 5, (unsigned char)((MAIN_BG << 4) | MAIN_FG));
+
+    put_string_at(x, y, description, (MAIN_BG << 4) | MAIN_FG);
+
     put_char_at(x, y + 2, '[', (MAIN_BG << 4) | MAIN_FG);
-    
+
     for (i = 0; i < bars; i++) {
         put_char_at(x + 1 + i, y + 2, 219, (BLUE << 4) | WHITE);
     }
-    
+
     for (i = bars; i < barWidth; i++) {
         put_char_at(x + 1 + i, y + 2, 176, (LIGHTGRAY << 4) | BLACK);
     }
-    
+
     put_char_at(x + barWidth + 1, y + 2, ']', (MAIN_BG << 4) | MAIN_FG);
-    
+
     sprintf(percentStr, " %3d%%", percent);
     put_string_at(x + barWidth + 2, y + 2, percentStr, (MAIN_BG << 4) | MAIN_FG);
 }
@@ -471,11 +473,14 @@ int display_menu(int x, int y, int width, int height, const char *title,
 
 /*!
  * @brief Draws the left-side stage indicator panel.
- * Shows all setup stages vertically with the current stage highlighted.
- * Occupies columns 0-19, full screen height.
  *
- * @param [in] current_stage Current stage number (0=Welcome, 1=Hardware,
- *        2=SetupType, 3=Directory, 4=DiskCheck, 5=FileCopy, 6=Config, 7=Complete).
+ * Shows all setup stages vertically with the current stage highlighted.
+ * Occupies columns 0-21, rows 4 to SCREEN_HEIGHT-2; the header band
+ * (rows 0-3) and the footer row are left untouched.
+ *
+ * @param [in] current_stage Current stage number (0=Welcome, 1=Setup Type,
+ *        2=Configuration, 3=Target Directory, 4=File Copy, 5=Complete).
+ *        Stages below it are marked as done, stages above stay dimmed.
  */
 void draw_stage_panel(int current_stage) {
     int i;
@@ -488,7 +493,6 @@ void draw_stage_panel(int current_stage) {
         "Setup Type",
         "Configuration",
         "Target Directory",
-        "Disk Space Check",
         "File Copy",
         "Complete"
     };
@@ -496,8 +500,7 @@ void draw_stage_panel(int current_stage) {
     /* Panel background: 22 columns (0-21), rows 4 to SCREEN_HEIGHT-2 */
     fill_area(0, 4, 22, SCREEN_HEIGHT - 5, (unsigned char)attr_normal);
 
-
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < 6; i++) {
         int attr;
         char marker;
         if (i < current_stage) {

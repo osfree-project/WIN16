@@ -231,19 +231,17 @@ void setup_config_init() {
 int copy_file_with_version_check(const char *source, const char *dest, int setupMode) {
     /* If it's a new installation, always copy */
     if (setupMode == 0) {
-        return copy_file(source, dest);
+        return expand_file(source, dest);
     }
-    
     /* For upgrade mode, check if destination exists */
     if (!file_exists(dest)) {
         log_message("New file in upgrade: %s", dest);
-        return copy_file(source, dest);
+        return expand_file(source, dest);
     }
-    
     /* Check if source is newer than destination */
     if (is_source_file_newer(source, dest)) {
         log_message("Upgrading file (source is newer): %s", dest);
-        return copy_file(source, dest);
+        return expand_file(source, dest);
     } else {
         log_message("Skipping file (destination is newer or same): %s", dest);
         return 1; /* Skip copying but return success */
@@ -445,17 +443,18 @@ void detect_setup_mode() {
 }
 
 /*!
- * @brief Verifies that the target drive has sufficient free space.
- *
- * Reads the requirement from the parsed [data] section: neededspaceNet for
- * network or administrative setup, otherwise neededspace386 / neededspace286
- * by CPU type. Upgrade mode uses reduced built-in requirements. When [data]
- * supplies no value, falls back to built-in defaults. Terminates the program
- * with exit(1) when there is not enough space.
- *
- * @note Does not return when the disk-space requirement is not met.
- */
-void check_disk_space() {
+@brief Verifies that the target drive has sufficient free space.
+Reads the requirement from the parsed [data] section: neededspaceNet for
+network or administrative setup, otherwise neededspace386 / neededspace286
+by CPU type. Upgrade mode uses reduced built-in requirements. When [data]
+supplies no value, falls back to built-in defaults. Reports insufficient
+space through display_message() and returns a failure code so the caller
+can release resources and close the log.
+@return Non-zero when the target drive has enough free space.
+@retval 1 The requirement is met; setup may continue.
+@retval 0 Insufficient free space; the caller must abort.
+*/
+int check_disk_space() {
     long requiredSpace = 0;
     long freeSpace = get_free_disk_space(g_config.windowsDir);
 
@@ -506,8 +505,10 @@ void check_disk_space() {
                 requiredSpace, freeSpace);
         display_message(message);
         log_message("Fatal: %s", message);
-        exit(1);
+        return 0;
     }
+
+    return 1;
 }
 
 /*!
@@ -1055,17 +1056,19 @@ void select_machine_type(SetupConfig* config) {
 }
 
 /*!
- * @brief Executes the file-copy phase using the file-list system.
- *
- * Iterates through unique disk characters in the file list, prompts the
- * user to insert each disk via the UI dialog, retrieves all files for
- * that disk, and copies them to their target directories. Files from
- * disk -1 (full-path sources like SETUP.EXE) are copied without prompting.
- *
- * @return Non-zero when all files were copied successfully.
- * @retval 1 All files copied successfully or intentionally skipped.
- * @retval 0 One or more files failed to copy, or user cancelled.
- */
+@brief Executes the file-copy phase using the file-list system.
+Counts every entry first to obtain the progress denominator, paints the
+copy screen with "File Copy" as the current stage, then iterates through
+unique disk characters in the file list. The user is prompted to insert
+each disk via the UI dialog and the copy screen is repainted afterwards,
+because the prompt repaints the whole screen. Files from disk -1
+(full-path sources like SETUP.EXE) are copied without prompting. A failed
+copy opens the file-error dialog: Retry repeats the attempt, Cancel aborts
+the phase.
+@return Non-zero when all files were copied successfully.
+@retval 1 All files copied successfully or intentionally skipped.
+@retval 0 User cancelled the operation, or a disk path was missing.
+*/
 int copy_files() {
     char disks[10];
     int disk_count;
@@ -1074,10 +1077,12 @@ int copy_files() {
     FileCopyEntry *current;
     char source_path[MAX_PATH];
     char dest_path[MAX_PATH];
+    char copy_desc[MAX_PATH + 16];
     char *disk_path;
     int result;
     int total_copied = 0;
     int total_failed = 0;
+    int total_files = 0;
     int current_disk = -1;
 
     log_message("copy_files: Starting file copy using file list system");
@@ -1091,30 +1096,55 @@ int copy_files() {
 
     log_message("copy_files: Found %d unique disks", disk_count);
 
+    /* Count all entries first so the progress bar has a denominator */
+    for (i = 0; i < disk_count; i++) {
+        entries = file_list_get_entries_by_disk(disks[i]);
+        current = entries;
+        while (current) {
+            total_files++;
+            current = current->next;
+        }
+        if (entries) {
+            file_list_free_entries(entries);
+        }
+    }
+
+    log_message("copy_files: %d files to copy", total_files);
+
+    clear_screen();
+    draw_stage_panel(4);
+    put_string_at(24, 5, "Setup is copying files to your hard disk.",
+                  (MAIN_BG << 4) | MAIN_FG);
+    display_progress(0, total_files, "");
+
     /* Process each disk */
     for (i = 0; i < disk_count; i++) {
         int disk_char = disks[i];
 
-        log_message("copy_files: Processing disk '%c' (value=%d)", 
-                    (disk_char >= 32 && disk_char <= 126) ? disk_char : '?', 
+        log_message("copy_files: Processing disk '%c' (value=%d)",
+                    (disk_char >= 32 && disk_char <= 126) ? disk_char : '?',
                     disk_char);
 
-    /* Check if this is a full-path source (disk == -1, stored as 255) */
-    if ((unsigned char)disk_char == 255) {
-        /* Full path source - no disk prompt needed, no path construction */
-        disk_path = NULL;
-    } else {
-        /* Prompt only when switching to a different physical disk */
-        if (disk_char != current_disk) {
-            if (!prompt_for_disk((char)disk_char)) {
-                log_message("copy_files: User cancelled for disk '%c'", disk_char);
-                return 0;
+        /* Check if this is a full-path source (disk == -1, stored as 255) */
+        if ((unsigned char)disk_char == 255) {
+            /* Full path source - no disk prompt needed, no path construction */
+            disk_path = NULL;
+        } else {
+            /* Prompt only when switching to a different physical disk */
+            if (disk_char != current_disk) {
+                if (!prompt_for_disk((char)disk_char)) {
+                    log_message("copy_files: User cancelled for disk '%c'", disk_char);
+                    return 0;
+                }
+                current_disk = disk_char;
+                clear_screen();
+                draw_stage_panel(5);
+                put_string_at(24, 5, "Setup is copying files to your hard disk.",
+                              (MAIN_BG << 4) | MAIN_FG);
             }
-            current_disk = disk_char;
-        }
 
-      /* Get disk path from disk_list */
-      disk_path = get_disk_path(disk_char);
+            /* Get disk path from disk_list */
+            disk_path = get_disk_path(disk_char);
             if (!disk_path || disk_path[0] == '\0') {
                 log_message("copy_files: ERROR - No path for disk '%c'", disk_char);
                 if (disk_path) free(disk_path);
@@ -1146,17 +1176,25 @@ int copy_files() {
             sprintf(dest_path, "%s\\%s", current->dest_dir, current->dest_name);
 
             log_message("copy_files: Copying '%s' -> '%s'", source_path, dest_path);
+            sprintf(copy_desc, "Copying: %s", current->source_name);
+            display_progress(total_copied, total_files, copy_desc);
 
             /* Copy file with version check */
             result = copy_file_with_version_check(source_path, dest_path, g_config.setupMode);
-            if (result) {
-                total_copied++;
-            } else {
+            while (!result) {
                 log_message("copy_files: WARNING - Failed to copy '%s'", source_path);
                 total_failed++;
-                /* Continue copying other files instead of aborting */
+                if (!display_file_error(current->source_name)) {
+                    log_message("copy_files: User cancelled on '%s'", source_path);
+                    file_list_free_entries(entries);
+                    if (disk_path) free(disk_path);
+                    return 0;
+                }
+                result = copy_file_with_version_check(source_path, dest_path, g_config.setupMode);
             }
 
+            total_copied++;
+            display_progress(total_copied, total_files, copy_desc);
             current = current->next;
         }
 
@@ -1165,8 +1203,8 @@ int copy_files() {
         if (disk_path) free(disk_path);
     }
 
+    display_progress(total_copied, total_files, "");
     log_message("copy_files: Completed - copied %d files, failed %d", total_copied, total_failed);
 
-    /* Return success even if some files failed (they may be optional) */
     return 1;
 }

@@ -311,7 +311,12 @@ int main(int argc, char *argv[])
     detect_setup_mode();
     
     /* Check disk space */
-    check_disk_space();
+    if (!check_disk_space())
+    {
+        log_message("Disk space check failed");
+        exit_code = 1;
+        goto cleanup;
+    }
     
     /* Setup directories */
     setup_directories();

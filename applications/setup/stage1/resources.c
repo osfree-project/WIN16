@@ -21,6 +21,7 @@
 #include "language_list.h"
 #include "network_list.h"
 #include "inf_data.h"
+#include "display_list.h"
 
 /*!
  * @brief Fallback language code used when [data].deflang is absent.
@@ -211,6 +212,7 @@ void free_resources(void)
         g_hInf = NULL;
     }
     machine_list_free();
+    display_list_free();
     disk_list_free_all();
     mouse_list_free();
     kbdtype_list_free();

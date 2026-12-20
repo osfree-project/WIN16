@@ -202,66 +202,244 @@ int copy_file(const char *source, const char *dest) {
 }
 
 /*!
- * @brief Checks whether a file is LZ-compressed (SZDD format).
- *
- * Reads the first four bytes and compares them against the compression
- * signature 'S', 'Z', 'D', 0x88.
- *
- * @param[in] filename Path of the file to check.
- * @return 1 if the file carries the compression signature, 0 otherwise.
- * @retval 0 File is NULL, unreadable, shorter than 4 bytes, or lacks the SZDD signature.
- */
+@brief Decompresses an SZDD LZSS stream into an open destination file.
+The source stream must already be positioned past the 14-byte header.
+Uses a 4096-byte sliding window pre-filled with spaces and starting at
+offset 4080, as defined by the Microsoft COMPRESS format. Each control
+byte carries eight flags processed least-significant bit first: a set
+bit introduces one literal byte, a clear bit introduces a two-byte
+match descriptor whose low twelve bits give the window offset and
+whose low nibble gives the match length minus three. Output is
+accumulated in a 2048-byte buffer to keep the number of write calls
+low on slow media.
+@param[in]  src      Source stream positioned after the SZDD header.
+@param[out] dst      Destination stream opened for binary writing.
+@param[in]  out_size Expected uncompressed length from the header.
+@return 1 when exactly @p out_size bytes were written, 0 on failure.
+@retval 1 Decompression completed and the produced length matches.
+@retval 0 Out of memory, truncated input, write error, or length mismatch.
+*/
+static int szdd_decompress(FILE *src, FILE *dst, unsigned long out_size) {
+    unsigned char *window;
+    unsigned char out_buf[2048];
+    unsigned int out_used;
+    unsigned int window_pos;
+    unsigned long produced;
+    unsigned int control;
+    unsigned int mask;
+    unsigned int match_off;
+    unsigned int match_len;
+    unsigned int i;
+    int c;
+    int b1;
+    int b2;
+    int ok;
+
+    window = (unsigned char *)malloc(4096);
+    if (!window) {
+        log_message("szdd_decompress: ERROR - cannot allocate window");
+        return 0;
+    }
+    memset(window, 0x20, 4096);
+
+    out_used = 0;
+    window_pos = 4096 - 16;
+    produced = 0;
+    control = 0;
+    mask = 0;
+    ok = 1;
+
+    while (produced < out_size) {
+        if (mask == 0) {
+            c = fgetc(src);
+            if (c == EOF) {
+                ok = 0;
+                break;
+            }
+            control = (unsigned int)c;
+            mask = 1;
+        }
+
+        if (control & mask) {
+            c = fgetc(src);
+            if (c == EOF) {
+                ok = 0;
+                break;
+            }
+            window[window_pos] = (unsigned char)c;
+            window_pos = (window_pos + 1) & 0x0FFF;
+            out_buf[out_used++] = (unsigned char)c;
+            produced++;
+        } else {
+            b1 = fgetc(src);
+            b2 = fgetc(src);
+            if (b1 == EOF || b2 == EOF) {
+                ok = 0;
+                break;
+            }
+            match_off = (unsigned int)b1 | (((unsigned int)b2 & 0xF0) << 4);
+            match_len = ((unsigned int)b2 & 0x0F) + 3;
+            for (i = 0; i < match_len && produced < out_size; i++) {
+                c = window[(match_off + i) & 0x0FFF];
+                window[window_pos] = (unsigned char)c;
+                window_pos = (window_pos + 1) & 0x0FFF;
+                out_buf[out_used++] = (unsigned char)c;
+                produced++;
+                if (out_used == sizeof(out_buf)) {
+                    if (fwrite(out_buf, 1, out_used, dst) != out_used) {
+                        ok = 0;
+                        break;
+                    }
+                    out_used = 0;
+                }
+            }
+            if (!ok) {
+                break;
+            }
+        }
+
+        if (out_used == sizeof(out_buf)) {
+            if (fwrite(out_buf, 1, out_used, dst) != out_used) {
+                ok = 0;
+                break;
+            }
+            out_used = 0;
+        }
+
+        mask <<= 1;
+        if (mask == 0x100) {
+            mask = 0;
+        }
+    }
+
+    if (ok && out_used > 0) {
+        if (fwrite(out_buf, 1, out_used, dst) != out_used) {
+            ok = 0;
+        }
+    }
+
+    free(window);
+
+    if (ok && produced != out_size) {
+        log_message("szdd_decompress: ERROR - length mismatch, expected %lu, got %lu",
+                    out_size, produced);
+        ok = 0;
+    }
+
+    return ok;
+}
+
+
+/*!
+@brief Checks whether a file is LZ-compressed (SZDD format).
+Reads the first eight bytes and compares them against the full SZDD
+signature 'S', 'Z', 'D', 'D', 0x88, 0xF0, 0x27, 0x33 as written by the
+Microsoft COMPRESS utility on the distribution disks.
+@param[in] filename Path of the file to check.
+@return 1 if the file carries the compression signature, 0 otherwise.
+@retval 0 File is NULL, unreadable, shorter than 8 bytes, or lacks the SZDD signature.
+*/
 int is_compressed_file(const char *filename) {
     FILE *file;
-    unsigned char sig[4];
-    
+    unsigned char sig[8];
     if (filename == NULL) return 0;
-    
     file = fopen(filename, "rb");
     if (!file) return 0;
-    
-    if (fread(sig, 1, 4, file) != 4) {
+    if (fread(sig, 1, 8, file) != 8) {
         fclose(file);
         return 0;
     }
     fclose(file);
-    
-    return (sig[0] == 'S' && sig[1] == 'Z' && sig[2] == 'D' && sig[3] == 0x88);
+    return (sig[0] == 'S' && sig[1] == 'Z' && sig[2] == 'D' && sig[3] == 'D'
+            && sig[4] == 0x88 && sig[5] == 0xF0
+            && sig[6] == 0x27 && sig[7] == 0x33);
 }
 
 /*!
- * @brief Expands a compressed file, or copies it when not compressed.
- *
- * If the source is not compressed, delegates to copy_file(). Otherwise
- * invokes the external "expand" command via system(). On command
- * failure, falls back to a plain copy.
- *
- * @param[in] source Path of the (possibly compressed) source file.
- * @param[in] dest   Path of the destination file.
- * @return 1 on success, 0 on failure.
- * @retval 1 The expand command completed successfully.
- * @retval 0 Source or destination is NULL.
- */
+@brief Expands a compressed file, or copies it when not compressed.
+Uncompressed sources are delegated to copy_file(). For SZDD sources the
+14-byte header is read, the compression mode is verified to be 'A'
+(LZSS), the uncompressed length is taken from the trailing little-endian
+double word, the destination directory tree is created, and the stream
+is decompressed in-process by szdd_decompress(). No external program is
+started. A failed expansion removes the partial destination file so a
+later upgrade-mode check cannot mistake it for an installed file.
+@param[in] source Path of the (possibly compressed) source file.
+@param[in] dest   Path of the destination file.
+@return 1 on success, 0 on failure.
+@retval 1 The file was expanded or copied successfully.
+@retval 0 An argument is NULL, a file cannot be opened, the header is
+        invalid, the compression mode is unsupported, or decompression
+        or writing failed.
+*/
 int expand_file(const char *source, const char *dest) {
-    char cmd[512];
+    FILE *src;
+    FILE *dst;
+    unsigned char header[14];
+    unsigned long out_size;
+    char destDir[MAX_PATH];
+    char *lastSlash;
     int result;
-    
+
     if (source == NULL || dest == NULL) return 0;
-    
-    log_message("Expanding compressed file: %s -> %s", source, dest);
-    
+
     if (!is_compressed_file(source)) {
         return copy_file(source, dest);
     }
-    
-    sprintf(cmd, "expand %s %s", source, dest);
-    result = system(cmd);
-    
-    if (result != 0) {
-        log_message("Expand command failed, falling back to copy");
-        return copy_file(source, dest);
+
+    log_message("Expanding compressed file: %s -> %s", source, dest);
+
+    src = fopen(source, "rb");
+    if (!src) {
+        log_message("Error: Cannot open source file %s", source);
+        return 0;
     }
-    
-    log_message("Expand command successful");
+
+    if (fread(header, 1, 14, src) != 14) {
+        log_message("Error: Cannot read SZDD header from %s", source);
+        fclose(src);
+        return 0;
+    }
+
+    if (header[8] != 'A') {
+        log_message("Error: Unsupported SZDD compression mode 0x%02X in %s",
+                    (unsigned int)header[8], source);
+        fclose(src);
+        return 0;
+    }
+
+    out_size = (unsigned long)header[10]
+             | ((unsigned long)header[11] << 8)
+             | ((unsigned long)header[12] << 16)
+             | ((unsigned long)header[13] << 24);
+
+    strncpy(destDir, dest, sizeof(destDir) - 1);
+    destDir[sizeof(destDir) - 1] = '\0';
+    lastSlash = strrchr(destDir, '\\');
+    if (lastSlash) {
+        *lastSlash = '\0';
+        create_directory(destDir);
+    }
+
+    dst = fopen(dest, "wb");
+    if (!dst) {
+        log_message("Error: Cannot open destination file %s", dest);
+        fclose(src);
+        return 0;
+    }
+
+    result = szdd_decompress(src, dst, out_size);
+
+    fclose(src);
+    fclose(dst);
+
+    if (!result) {
+        log_message("Error: Expansion failed for %s", source);
+        remove(dest);
+        return 0;
+    }
+
+    log_message("Successfully expanded: %s (%lu bytes)", source, out_size);
     return 1;
 }
+
