@@ -1079,17 +1079,19 @@ void select_machine_type(SetupConfig* config) {
 Counts every entry first to obtain the progress denominator, paints the
 copy screen with "File Copy" as the current stage, then iterates through
 unique disk characters in the file list. The user is prompted to insert
-each disk via the UI dialog and the copy screen is repainted afterwards,
-because the prompt repaints the whole screen. Files from disk -1
-(full-path sources like SETUP.EXE) are copied without prompting. A failed
-copy opens the file-error dialog: Retry repeats the attempt, Cancel aborts
-the phase.
+each disk or to type an alternate source path; the copy screen is
+repainted afterwards because the prompt repaints the whole screen. An
+entered alternate path replaces the disk registry path for that disk.
+Files from disk -1 (full-path sources like SETUP.EXE) are copied without
+prompting. A failed copy opens the file-error dialog: Retry repeats the
+attempt, Cancel aborts the phase.
 @return Non-zero when all files were copied successfully.
 @retval 1 All files copied successfully or intentionally skipped.
 @retval 0 User cancelled the operation, or a disk path was missing.
 */
 int copy_files() {
     char disks[10];
+    char alt_path[MAX_PATH];
     int disk_count;
     int i;
     FileCopyEntry *entries;
@@ -1151,7 +1153,7 @@ int copy_files() {
         } else {
             /* Prompt only when switching to a different physical disk */
             if (disk_char != current_disk) {
-                if (!prompt_for_disk((char)disk_char)) {
+                if (!prompt_for_disk_path((char)disk_char, alt_path, sizeof(alt_path))) {
                     log_message("copy_files: User cancelled for disk '%c'", disk_char);
                     return 0;
                 }
@@ -1162,12 +1164,24 @@ int copy_files() {
                               (MAIN_BG << 4) | MAIN_FG);
             }
 
-            /* Get disk path from disk_list */
-            disk_path = get_disk_path(disk_char);
-            if (!disk_path || disk_path[0] == '\0') {
-                log_message("copy_files: ERROR - No path for disk '%c'", disk_char);
-                if (disk_path) free(disk_path);
-                return 0;
+            /* Alternate path typed by the user wins over the disk registry */
+            if (alt_path[0] != '\0') {
+                disk_path = (char *)malloc(strlen(alt_path) + 1);
+                if (!disk_path) {
+                    log_message("copy_files: ERROR - out of memory for alternate path");
+                    return 0;
+                }
+                strcpy(disk_path, alt_path);
+                log_message("copy_files: Using alternate path '%s' for disk '%c'",
+                            disk_path, disk_char);
+            } else {
+                /* Get disk path from disk_list */
+                disk_path = get_disk_path(disk_char);
+                if (!disk_path || disk_path[0] == '\0') {
+                    log_message("copy_files: ERROR - No path for disk '%c'", disk_char);
+                    if (disk_path) free(disk_path);
+                    return 0;
+                }
             }
         }
 

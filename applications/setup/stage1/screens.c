@@ -30,6 +30,7 @@
 #include "language_list.h"
 #include "network_list.h"
 #include "system_info.h"
+#include "disk_list.h"
 
 /*!
  * @brief Displays the "Reading SETUP.INF..." loading screen.
@@ -434,6 +435,118 @@ void setup_directory_menu(char *directory)
      delay(50);
  }
  hide_cursor();
+}
+
+/*!
+ * @brief Prompts for a source disk or an alternate source path.
+ *
+ * Draws a centred box with the disk label taken from the disk list and
+ * an editable input row. ENTER with an empty row confirms the physical
+ * disk; ENTER with a typed path confirms that path instead of the disk
+ * registry entry. LEFT/RIGHT/HOME/END move the caret, BACKSPACE and
+ * printable keys edit the row, ESC or confirmed F3 cancels the copy
+ * phase. The caret is hidden on exit.
+ *
+ * @param[in]  disk_char Disk identifier character whose label is shown.
+ * @param[out] alt_path  Buffer receiving the typed path; emptied on
+ *                       entry and on cancel. Not modified when the
+ *                       caller passes NULL.
+ * @param[in]  alt_size  Capacity of @p alt_path in bytes.
+ * @return 1 when the user confirmed, 0 on cancel.
+ * @retval 1 Continue with the disk or with the typed alternate path.
+ * @retval 0 ESC pressed or exit confirmed; caller must abort copying.
+ */
+int prompt_for_disk_path(char disk_char, char *alt_path, int alt_size)
+{
+    char *label;
+    char msg[80];
+    int key;
+    int pos;
+    int len;
+    int done;
+    int result;
+    int field_x = 20;
+    int field_w = 40;
+    int field_y = 13;
+
+    if (alt_path != NULL && alt_size > 0) {
+        alt_path[0] = '\0';
+    }
+    label = get_disk_label(disk_char);
+    clear_screen();
+    draw_box(10, 8, 60, 9);
+    sprintf(msg, "Please insert the disk: %s",
+            (label != NULL && label[0] != '\0') ? label : "unknown");
+    put_string_at(12, 10, msg, (LIGHTGRAY << 4) | BLACK);
+    put_string_at(12, 11, "into the drive, or type an alternate path:",
+                  (LIGHTGRAY << 4) | BLACK);
+    redraw_dir_field(field_x, field_w, field_y, alt_path, 0);
+    put_string_at(12, 15, "ENTER=Continue  ESC=Cancel", (LIGHTGRAY << 4) | BLACK);
+    show_cursor_underline();
+    pos = 0;
+    len = 0;
+    done = 0;
+    result = 0;
+    while (!done) {
+        if (kbhit()) {
+            key = getch();
+            if (key == 13) {
+                result = 1;
+                done = 1;
+            } else if (key == 27) {
+                result = 0;
+                done = 1;
+            } else if (key == 8) {
+                if (pos > 0) {
+                    memmove(alt_path + pos - 1, alt_path + pos, len - pos + 1);
+                    pos--;
+                    len--;
+                    redraw_dir_field(field_x, field_w, field_y, alt_path, pos);
+                }
+            } else if (key >= 32 && key <= 126) {
+                if (len < field_w - 1 && pos < field_w - 1) {
+                    memmove(alt_path + pos + 1, alt_path + pos, len - pos + 1);
+                    alt_path[pos] = (char)key;
+                    len++;
+                    pos++;
+                    redraw_dir_field(field_x, field_w, field_y, alt_path, pos);
+                }
+            } else if (key == 0) {
+                key = getch();
+                if (key == 0x4B) {
+                    if (pos > 0) {
+                        pos--;
+                        set_cursor_pos(field_x + pos, field_y);
+                    }
+                } else if (key == 0x4D) {
+                    if (pos < len) {
+                        pos++;
+                        set_cursor_pos(field_x + pos, field_y);
+                    }
+                } else if (key == 0x47) {
+                    pos = 0;
+                    set_cursor_pos(field_x + pos, field_y);
+                } else if (key == 0x4F) {
+                    pos = len;
+                    set_cursor_pos(field_x + pos, field_y);
+                } else if (key == 0x3D) {
+                    if (display_exit_confirmation()) {
+                        result = 0;
+                        done = 1;
+                    }
+                }
+            }
+        }
+        delay(50);
+    }
+    hide_cursor();
+    if (label != NULL) {
+        free(label);
+    }
+    if (result == 0 && alt_path != NULL && alt_size > 0) {
+        alt_path[0] = '\0';
+    }
+    return result;
 }
 
 /*!
