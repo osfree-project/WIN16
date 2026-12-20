@@ -37,14 +37,9 @@
  * status message in the footer. No user interaction is required.
  */
 void setup_loading_screen(void) {
-    int i;
     clear_screen_direct();
     draw_standard_header();
-    
-    /* Только сообщение в футере */
-    for (i = 0; i < SCREEN_WIDTH; i++) {
-        put_char_at(i, SCREEN_HEIGHT - 1, ' ', (HEADER_BG << 4) | HEADER_FG);
-    }
+    draw_standard_footer();
     put_string_at(2, SCREEN_HEIGHT - 1, "Reading SETUP.INF...", (HEADER_BG << 4) | HEADER_FG);
 }
 
@@ -1132,18 +1127,15 @@ void display_configuration_confirmation(const char *windows_dir,
  * Instructs the user to remove disks and press ENTER to start
  * Janus. F1 shows help, F3/ESC opens exit confirmation.
  */
-void display_completion_screen(void) {
-    int i;
+void display_completion_screen(void) 
+{
     clear_screen();
     
     put_string_at(8, 10, "Setup is complete.", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 12, "Please remove any disks from your drives and", (MAIN_BG << 4) | MAIN_FG);
     put_string_at(8, 13, "press ENTER to start " PRODUCT_NAME " and continue Setup.", (MAIN_BG << 4) | MAIN_FG);
     
-    /* Специальный футер для экрана завершения */
-    for (i = 0; i < SCREEN_WIDTH; i++) {
-        put_char_at(i, SCREEN_HEIGHT - 1, ' ', (HEADER_BG << 4) | HEADER_FG);
-    }
+    draw_standard_footer();
     put_string_at(2, SCREEN_HEIGHT - 1, "ENTER=Continue", (HEADER_BG << 4) | HEADER_FG);
     
     while (1) {
