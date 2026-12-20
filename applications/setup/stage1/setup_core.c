@@ -1138,7 +1138,7 @@ int copy_files() {
                 }
                 current_disk = disk_char;
                 clear_screen();
-                draw_stage_panel(5);
+                draw_stage_panel(4);
                 put_string_at(24, 5, "Setup is copying files to your hard disk.",
                               (MAIN_BG << 4) | MAIN_FG);
             }

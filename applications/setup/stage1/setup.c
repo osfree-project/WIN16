@@ -57,6 +57,8 @@ int launch_stage2()
 
     if (file_exists(win_com_path)) {
         log_message("Launching " PRODUCT_NAME ": %s", win_com_path);
+        set_video_mode(3);
+        show_cursor();
         printf("\nSetup completed successfully. Launching " PRODUCT_NAME "...\n");
         /* Close the log so the handle is not inherited by WIN.COM */
         log_close();
@@ -68,6 +70,8 @@ int launch_stage2()
 
     /* If WIN.COM not found, just exit successfully */
     log_message(PRODUCT_NAME " Setup completed. WIN.COM not found, exiting.");
+    set_video_mode(3);
+    show_cursor();
     printf("\n" PRODUCT_NAME " Setup completed successfully.\n");
     printf("You can now run " PRODUCT_NAME " by typing WIN at the command prompt.\n");
     return 0;

@@ -1132,9 +1132,9 @@ void display_configuration_confirmation(const char *windows_dir,
 void display_completion_screen(void) {
     clear_screen();
     draw_stage_panel(5);
-    put_string_at(8, 10, "Setup is complete.", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 12, "Please remove any disks from your drives and", (MAIN_BG << 4) | MAIN_FG);
-    put_string_at(8, 13, "press ENTER to start " PRODUCT_NAME " and continue Setup.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 10, "Setup is complete.", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 12, "Please remove any disks from your drives and", (MAIN_BG << 4) | MAIN_FG);
+    put_string_at(24, 13, "press ENTER to start " PRODUCT_NAME " and continue Setup.", (MAIN_BG << 4) | MAIN_FG);
     draw_standard_footer();
     put_string_at(2, SCREEN_HEIGHT - 1, "ENTER=Continue", (HEADER_BG << 4) | HEADER_FG);
     while (1) {
