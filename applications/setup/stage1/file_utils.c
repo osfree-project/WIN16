@@ -379,10 +379,32 @@ int expand_file(const char *source, const char *dest) {
     unsigned char header[14];
     unsigned long out_size;
     char destDir[MAX_PATH];
+    char dollarSource[MAX_PATH];
     char *lastSlash;
+    char *dotPos;
     int result;
 
     if (source == NULL || dest == NULL) return 0;
+
+    /* Distribution disks rename some extensions with a trailing '$'
+     * (SMARTDRV.SYS ships as SMARTDRV.SY$) while SETUP.INF lists the
+     * real name. When the exact source is absent and not compressed,
+     * retry with the '$' variant before giving up - like the original
+     * Setup does. */
+    if (!is_compressed_file(source) && !file_exists(source)) {
+        strncpy(dollarSource, source, sizeof(dollarSource) - 1);
+        dollarSource[sizeof(dollarSource) - 1] = '\0';
+        dotPos = strrchr(dollarSource, '.');
+        if (dotPos != NULL && dotPos[1] != '\0') {
+            /* Replace the LAST character of the extension with '$' */
+            dotPos[strlen(dotPos) - 1] = '$';
+            if (is_compressed_file(dollarSource) || file_exists(dollarSource)) {
+                log_message("Source '%s' not found, using disk variant '%s'",
+                            source, dollarSource);
+                source = dollarSource;
+            }
+        }
+    }
 
     if (!is_compressed_file(source)) {
         return copy_file(source, dest);

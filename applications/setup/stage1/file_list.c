@@ -185,6 +185,46 @@ FileCopyEntry *file_list_get_entries_by_disk(char disk) {
 }
 
 /*!
+ * @brief Zero-allocation iteration over the entries of one disk.
+ *
+ * Returns the first master-list entry whose disk field matches @p disk.
+ * Combined with file_list_next_by_disk() this lets callers walk a
+ * disk's entries without deep-copying them - the master list can hold
+ * every file of all five disks and still leave the heap intact.
+ *
+ * @param[in] disk Disk character to filter by.
+ * @return First matching entry, or NULL when none match.
+ */
+FileCopyEntry *file_list_first_by_disk(char disk) {
+    FileCopyEntry *current = file_list_head;
+    while (current && current->disk != disk) {
+        current = current->next;
+    }
+    return current;
+}
+
+/*!
+ * @brief Continues zero-allocation iteration started by
+ *        file_list_first_by_disk().
+ *
+ * @param[in] disk Disk character being iterated.
+ * @param[in] prev Last entry returned for this disk.
+ * @return Next matching entry after @p prev, or NULL at the end.
+ */
+FileCopyEntry *file_list_next_by_disk(char disk, FileCopyEntry *prev) {
+    FileCopyEntry *current;
+    if (!prev) {
+        return NULL;
+    }
+    current = prev->next;
+    while (current && current->disk != disk) {
+        current = current->next;
+    }
+    return current;
+}
+
+
+/*!
  * @brief Collects the distinct disk characters referenced in the
  *        master list into the caller-supplied buffer.
  *

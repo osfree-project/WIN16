@@ -1094,7 +1094,6 @@ int copy_files() {
     char alt_path[MAX_PATH];
     int disk_count;
     int i;
-    FileCopyEntry *entries;
     FileCopyEntry *current;
     char source_path[MAX_PATH];
     char dest_path[MAX_PATH];
@@ -1119,14 +1118,10 @@ int copy_files() {
 
     /* Count all entries first so the progress bar has a denominator */
     for (i = 0; i < disk_count; i++) {
-        entries = file_list_get_entries_by_disk(disks[i]);
-        current = entries;
+        current = file_list_first_by_disk(disks[i]);
         while (current) {
             total_files++;
-            current = current->next;
-        }
-        if (entries) {
-            file_list_free_entries(entries);
+            current = file_list_next_by_disk(disks[i], current);
         }
     }
 
@@ -1185,16 +1180,14 @@ int copy_files() {
             }
         }
 
-        /* Get entries for this disk */
-        entries = file_list_get_entries_by_disk((char)disk_char);
-        if (!entries) {
+        /* Copy each file of this disk (zero-allocation iteration) */
+        current = file_list_first_by_disk((char)disk_char);
+        if (!current) {
             log_message("copy_files: No entries for disk '%c'", disk_char);
             if (disk_path) free(disk_path);
             continue;
         }
 
-        /* Copy each file */
-        current = entries;
         while (current) {
             /* Build source path */
             if ((unsigned char)disk_char == 255) {
@@ -1219,7 +1212,6 @@ int copy_files() {
                 total_failed++;
                 if (!display_file_error(current->source_name)) {
                     log_message("copy_files: User cancelled on '%s'", source_path);
-                    file_list_free_entries(entries);
                     if (disk_path) free(disk_path);
                     return 0;
                 }
@@ -1228,11 +1220,9 @@ int copy_files() {
 
             total_copied++;
             display_progress(total_copied, total_files, copy_desc);
-            current = current->next;
+            current = file_list_next_by_disk((char)disk_char, current);
         }
 
-        /* Free entries for this disk */
-        file_list_free_entries(entries);
         if (disk_path) free(disk_path);
     }
 

@@ -1405,12 +1405,17 @@ void add_setup_files() {
  *
  * Iterates every line of the section, evaluates per-line conditions via
  * should_copy_file(), strips the disk prefix from source and destination
- * names, and adds surviving entries to the global file list.
+ * names, and adds surviving entries to the global file list. Lines of the
+ * form "#section, 0:<subdir>" (copy macros) are expanded recursively: the
+ * referenced section is added to dest_dir\<subdir>, mirroring the original
+ * Setup's [win.copy] expansion.
  *
  * @param[in] section_name INF section name without brackets.
  * @param[in] dest_dir     Target directory for copied files.
  */
-void add_section_files(const char* section_name, const char* dest_dir) {
+#define MAX_COPY_MACRO_DEPTH 4
+static void add_section_files_depth(const char* section_name, const char* dest_dir, int depth);
+static void add_section_files_depth(const char* section_name, const char* dest_dir, int depth) {
     LPINF_SECTION hSection;
     LPCSTR far_line;
     int line_count;
@@ -1420,8 +1425,18 @@ void add_section_files(const char* section_name, const char* dest_dir) {
     char condition[256];
     char filename_only[256];
     char dest_filename[256];
+    char macro_dir[256];
+    char macro_target[256];
     char disk_char;
+    char* macro_comma;
+    char* macro_prefix;
     unsigned int line_len;
+
+    if (depth > MAX_COPY_MACRO_DEPTH) {
+        log_message("add_section_files: Copy macro nesting too deep at [%s], skipping", section_name);
+        return;
+    }
+
     hSection = InfFindSection(g_hInf, section_name);
     if (hSection) {
         line_count = InfGetLineCount(hSection);
@@ -1439,10 +1454,58 @@ void add_section_files(const char* section_name, const char* dest_dir) {
             }
             _fstrncpy(line_copy, far_line, line_len);
             line_copy[line_len] = '\0';
+
+            /* Copy macro: "#section, 0:<subdir>" - expand the referenced
+             * section into dest_dir\<subdir> (empty subdir = dest_dir). */
+            macro_prefix = line_copy;
+            while (*macro_prefix == ' ' || *macro_prefix == '\t') macro_prefix++;
+            if (*macro_prefix == '#') {
+                macro_prefix++;
+                macro_comma = strchr(macro_prefix, ',');
+                if (macro_comma) {
+                    /* "0:<subdir>" text after the comma, saved before split */
+                    char* macro_after = macro_comma + 1;
+                    char* macro_tail;
+                    *macro_comma = '\0';
+                    /* Trim trailing blanks of the macro section name */
+                    macro_tail = macro_prefix + strlen(macro_prefix) - 1;
+                    while (macro_tail >= macro_prefix &&
+                           (*macro_tail == ' ' || *macro_tail == '\t')) {
+                        *macro_tail = '\0';
+                        macro_tail--;
+                    }
+                    /* Trim and copy the "0:<subdir>" target */
+                    while (*macro_after == ' ' || *macro_after == '\t') macro_after++;
+                    strncpy(macro_target, macro_after, sizeof(macro_target) - 1);
+                    macro_target[sizeof(macro_target) - 1] = '\0';
+                    macro_tail = macro_target + strlen(macro_target) - 1;
+                    while (macro_tail >= macro_target &&
+                           (*macro_tail == ' ' || *macro_tail == '\t')) {
+                        *macro_tail = '\0';
+                        macro_tail--;
+                    }
+                    remove_disk_prefix(macro_target);
+                    if (macro_target[0] != '\0') {
+                        sprintf(macro_dir, "%s\\%s", dest_dir, macro_target);
+                    } else {
+                        strncpy(macro_dir, dest_dir, sizeof(macro_dir) - 1);
+                        macro_dir[sizeof(macro_dir) - 1] = '\0';
+                    }
+                    log_message("add_section_files: Expanding copy macro [%s] into %s",
+                                macro_prefix, macro_dir);
+                    add_section_files_depth(macro_prefix, macro_dir, depth + 1);
+                }
+                continue;
+            }
+
             parse_file_copy_line(line_copy, source, condition);
             if (source[0] != '\0') {
-                /* Check condition */
-                if (condition[0] != '\0' && !should_copy_file((const char far*)condition)) {
+                /* Check condition. A quoted "condition" is not a condition
+                 * at all: the original INF carries human-readable file
+                 * descriptions there ("Windows Calculator"), which only
+                 * feed the copy progress display - always copy those. */
+                if (condition[0] != '\0' && condition[0] != '"' &&
+                    !should_copy_file((const char far*)condition)) {
                     log_message("add_section_files: Skipping file due to condition '%s': %s", condition, source);
                     continue; /* Skip file due to condition */
                 }
@@ -1471,13 +1534,21 @@ void add_section_files(const char* section_name, const char* dest_dir) {
     }
 }
 
+void add_section_files(const char* section_name, const char* dest_dir) {
+    add_section_files_depth(section_name, dest_dir, 0);
+}
+
+
 /*!
  * @brief Builds the master file-copy list for the installation phase.
  *
  * Adds the setup executable and INF file via add_setup_files(), then
  * walks [windows.system], [windows], and on 386 CPUs also
- * [windows.system.386] via add_section_files(). Finishes by dumping the
- * resulting file list to the log for diagnostics.
+ * [windows.system.386] via add_section_files(). The original Setup then
+ * expands the copy macros of [win.copy] (286) or [win.copy.win386] (386):
+ * "#net, 0:", "#win.other, 0:system", "#win.apps, 0:", "#win.help, 0:",
+ * "#win.bmps, 0:", "#win.readme, 0:" and "#pwin286/#pwin386, 0:system".
+ * Finishes by dumping the resulting file list to the log for diagnostics.
  */
 void parse_inf_file() {
     log_message("parse_inf_file: Starting INF file parsing");
@@ -1497,6 +1568,14 @@ void parse_inf_file() {
     } else {
         /* Skip windows.system.386 section for non-386 CPU */
         log_message("parse_inf_file: Not 386 CPU, skipping windows.system.386 section");
+    }
+
+    /* Expand the copy-macro section: [win.copy] on 286, [win.copy.win386]
+     * on 386, exactly as the original Setup does for the express path. */
+    if (g_config.cpu_type == 2) { /* CPU_386 */
+        add_section_files("win.copy.win386", g_config.windowsDir);
+    } else {
+        add_section_files("win.copy", g_config.windowsDir);
     }
     
     /* Dump file list contents for verification */

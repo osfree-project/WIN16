@@ -112,4 +112,28 @@ int file_list_get_unique_disks(char *disks, int max_disks);
  */
 void file_list_dump(void);
 
+/*!
+ * @brief Zero-allocation iteration over the entries of one disk.
+ *
+ * Returns the first master-list entry whose disk field matches @p disk;
+ * continue with file_list_next_by_disk(). Unlike
+ * file_list_get_entries_by_disk() no nodes are copied, so iterating the
+ * full five-disk file list cannot exhaust the heap.
+ *
+ * @param[in] disk Disk character to filter by.
+ * @return First matching entry, or NULL when none match.
+ */
+FileCopyEntry *file_list_first_by_disk(char disk);
+
+/*!
+ * @brief Continues zero-allocation iteration over one disk's entries.
+ *
+ * @param[in] disk Disk character being iterated.
+ * @param[in] prev  Last entry returned by file_list_first_by_disk() or
+ *                  this function.
+ * @return Next matching entry after @p prev, or NULL at the end.
+ */
+FileCopyEntry *file_list_next_by_disk(char disk, FileCopyEntry *prev);
+
+
 #endif

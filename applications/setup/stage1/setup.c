@@ -22,6 +22,9 @@
 #include "screens.h"
 #include "inf_parser.h"
 #include "inf_data.h"
+#include "language_list.h"
+#include "network_list.h"
+#include "kbdtable_list.h"
 
 /*!
  * @brief Launches Stage 2 of the setup process (Janus environment).
@@ -307,6 +310,17 @@ int main(int argc, char *argv[])
     /* Setup directories */
     setup_directories();
     
+    /* Parse [disks] so the copy phase can resolve source paths and labels */
+    parse_disks_section();
+
+    /* The System Information screen is done; the language, network and
+     * keyboard-layout lists are no longer needed. Release them before
+     * the copy list is built - with all five disks expanded the list
+     * needs the heap more than the pick-lists do. */
+    language_list_free();
+    network_list_free();
+    kbdtable_list_free();
+
     /* parse SETUP.INF according config */
     parse_inf_file();
     
