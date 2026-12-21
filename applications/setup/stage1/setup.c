@@ -209,11 +209,15 @@ void parse_command_line(int argc, char *argv[])
  * Orchestrates the entire Stage 1 setup sequence:
  * -# Initializes default configuration and logging.
  * -# Parses command-line arguments.
- * -# Displays the welcome screen and loads the INF file.
- * -# Detects hardware (CPU type) and prompts for user input (setup type, directory).
- * -# Checks disk space and displays a confirmation screen.
- * -# Parses the INF file for file copying and executes the copy process.
- * -# Updates AUTOEXEC.BAT, CONFIG.SYS, and creates initial INI files.
+ * -# Opens the INF file and pre-parses its [data] section.
+ * -# Displays the welcome screen.
+ * -# Parses [machine], then detects CPU and machine type.
+ * -# Parses the component lists shown on the System Information screen.
+ * -# Prompts for setup type and installation directory.
+ * -# Detects the setup mode and checks disk space.
+ * -# Confirms the configuration and creates the target directories.
+ * -# Parses the file-copy sections and executes the copy process.
+ * -# Assembles WIN.COM, updates AUTOEXEC.BAT, CONFIG.SYS and the INI files.
  * -# Launches Stage 2 (Janus Setup).
  *
  * @param[in] argc Argument count.
@@ -222,20 +226,20 @@ void parse_command_line(int argc, char *argv[])
  * @retval 0 Setup completed successfully (files copied, configuration updated, Stage 2 launched).
  * @retval 1 A critical error occurred: file copy failed or WIN.COM could not be started.
  */
-int main(int argc, char *argv[]) 
+int main(int argc, char *argv[])
 {
     int setup_type = 0;
     int exit_code = 0;
-    
+
     /* Initialize configuration */
     setup_config_init();
-    
+
     /* Initialize logging */
     log_init();
 
     /* Parse command line */
     parse_command_line(argc, argv);
-    
+
     /* Initialize UI */
     init_ui();
     setup_loading_screen();
@@ -264,13 +268,17 @@ int main(int argc, char *argv[])
     /* Display welcome screen */
     setup_welcome();
 
+    /* Parse [machine] so detection can map the detected ID to a list index */
+    parse_machine_section();
+
     /* Detect hardware */
-    if (!g_config.ignore_autodetect) 
+    if (!g_config.ignore_autodetect)
     {
         const char *machine_id;
+
         g_config.cpu_type = detect_cpu_type();
         log_message("Detected CPU type: %d", g_config.cpu_type);
-        
+
         /* Auto-detect machine type */
         machine_id = detect_machine_id();
         g_config.selected_machine = machine_list_find_by_id(machine_id);
@@ -278,48 +286,56 @@ int main(int argc, char *argv[])
             /* Fallback to generic MS-DOS System (ID "1") */
             g_config.selected_machine = machine_list_find_by_id("1");
         }
-        log_message("Detected machine ID: %s, index: %d", 
+        log_message("Detected machine ID: %s, index: %d",
                     machine_id, g_config.selected_machine);
     }
-    
+
+    /* Parse the component lists reviewed on the System Information screen */
+    parse_display_section();
+    parse_mouse_section();
+    parse_kbdtype_section();
+    parse_kbdlay_section();
+    parse_language_section();
+    parse_network_section();
+
     /* Display setup type menu */
     setup_type = setup_type_menu();
-    
+
     /* Get installation directory */
     setup_directory_menu(g_config.windowsDir);
-    
+
     /* Update system directories based on Janus directory */
     sprintf(g_config.systemDir, "%s\\SYSTEM", g_config.windowsDir);
     sprintf(g_config.tempDir, "%s\\TEMP", g_config.windowsDir);
-    
+
     /* Select network if needed */
-    if (g_config.network_setup) 
+    if (g_config.network_setup)
     {
         select_network();
     }
-    
+
     /* Detect setup mode */
     detect_setup_mode();
-    
+
     /* Check disk space */
     check_disk_space();
-    
+
     /* Display configuration confirmation */
-    display_configuration_confirmation(g_config.windowsDir, 
-                                      setup_type == 0 ? "Express" : 
-                                      setup_type == 1 ? "Custom" : "Minimum");
-    
+    display_configuration_confirmation(g_config.windowsDir,
+                                       setup_type == 0 ? "Express" :
+                                       setup_type == 1 ? "Custom" : "Minimum");
+
     /* Setup directories */
     setup_directories();
-    
+
     /* Parse [disks] so the copy phase can resolve source paths and labels */
     parse_disks_section();
 
     /* The System Information screen is done. Cache what the later phases
-     * need from the display and mouse lists, then release ALL pick-lists:
-     * the copy list of all five disks needs the heap more than they do,
-     * and the copy phase itself allocates nothing (zero-allocation
-     * iteration), so the freed space carries the copy through. */
+       need from the display and mouse lists, then release ALL pick-lists:
+       the copy list of all five disks needs the heap more than they do,
+       and the copy phase itself allocates nothing (zero-allocation
+       iteration), so the freed space carries the copy through. */
     cache_display_config();
     display_list_free();
     mouse_list_free();
@@ -327,19 +343,18 @@ int main(int argc, char *argv[])
     network_list_free();
     kbdtable_list_free();
 
-
     /* parse SETUP.INF according config */
     parse_inf_file();
-    
+
     /* Copy files */
-    if (!copy_files()) 
+    if (!copy_files())
     {
         log_message("File copy failed");
         display_error_dialog("File copy failed.", "Please check the log file", "for details.");
         exit_code = 1;
         goto cleanup;
     }
-    
+
     /* Assemble WIN.COM (WIN.CNF + logo code + logo data) like the original */
     build_win_com();
 
@@ -347,18 +362,16 @@ int main(int argc, char *argv[])
     update_autoexec_bat();
     update_config_sys();
     setup_configuration();
-    
+
     /* Display completion screen */
     display_completion_screen();
-    
+
     /* Launch stage 2 */
     exit_code = launch_stage2();
-    
+
 cleanup:
     /* Cleanup */
     free_resources();
     log_close();
-    
     return exit_code;
 }
-
