@@ -65,7 +65,7 @@ void display_list_add(const char* name, const char* driver_file, const char* des
     /* Create new entry */
     new_entry = (DisplayEntry*)malloc(sizeof(DisplayEntry));
     if (!new_entry) {
-        log_message("display_list_add: Memory allocation failed");
+//        log_message("display_list_add: Memory allocation failed");
         return;
     }
 
@@ -114,7 +114,7 @@ void display_list_add(const char* name, const char* driver_file, const char* des
     }
     display_list_size++;
 
-    log_message("display_list_add: Added display '%s', total entries: %d", name, display_list_size);
+//    log_message("display_list_add: Added display '%s', total entries: %d", name, display_list_size);
 }
 
 /*!
@@ -190,7 +190,7 @@ void display_list_free(void) {
     display_list_head = NULL;
     display_list_size = 0;
 
-    log_message("display_list_clear: Display list cleared");
+//    log_message("display_list_clear: Display list cleared");
 }
 
 /*!
