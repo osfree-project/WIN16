@@ -84,4 +84,12 @@ int language_list_count(void);
  */
 void language_list_free(void);
 
+/*!
+@brief Returns the language entry at position @p index (zero-based).
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching LanguageEntry, or NULL when out of range.
+@retval NULL The index is negative or >= language_list_count().
+*/
+LanguageEntry *language_list_get(int index);
+
 #endif

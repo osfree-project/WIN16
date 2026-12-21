@@ -91,4 +91,11 @@ int mouse_list_count(void);
  */
 void mouse_list_free(void);
 
+/*!
+@brief Returns the mouse entry at position @p index (zero-based).
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching MouseEntry, or NULL when out of range.
+@retval NULL The index is negative or >= mouse_list_count().
+*/
+MouseEntry *mouse_list_get(int index);
 #endif

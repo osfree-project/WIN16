@@ -107,8 +107,14 @@ int InfReadLine(INF_FILE_HANDLE f, LPSTR buf, int size) {
 int InfReadLine(INF_FILE_HANDLE f, LPSTR far_buf, int size) {
     char near_buf[512];
     int max_read = (size < 512) ? size : 511;
+    int len;
     if (!fgets(near_buf, max_read, f)) {
         return 0;
+    }
+    len = strlen(near_buf);
+    while (len > 0 && (near_buf[len - 1] == '\n' || near_buf[len - 1] == '\r')) {
+        len--;
+        near_buf[len] = '\0';
     }
     _fstrcpy(far_buf, near_buf);
     return 1;
@@ -315,6 +321,8 @@ LPINF_SECTION InfFindSection(HINF hInf, LPCSTR sectionName) {
                 *pEnd = '\0';
                 if (STRCMPI(lineBuf + 1, sectionName) == 0) {
                     inTarget = 1;
+                } else if (inTarget) {
+                    break;              /* next section header: stop */
                 } else {
                     inTarget = 0;
                 }
@@ -389,4 +397,187 @@ LPCSTR InfGetLine(LPINF_SECTION hSection, int index) {
     if (!hSection || index < 0 || index >= hSection->lineCount)
         return NULL;
     return hSection->lines[index];
+}
+
+/*!
+* @brief Trims leading/trailing spaces and tabs from a line in place.
+* @param[in,out] str Line to trim; modified in place.
+*/
+static void InfTrimMachineLine(LPSTR str) {
+    LPSTR start = str;
+    LPSTR end;
+    if (!str || *str == '\0') return;
+    while (*start == ' ' || *start == '\t') start++;
+    end = start + STRLEN(start) - 1;
+    while (end > start && (*end == ' ' || *end == '\t')) {
+        *end = '\0';
+        end--;
+    }
+    if (start != str) STRCPY(str, start);
+}
+
+
+/*!
+* @brief Tests whether a trimmed line begins a new [machine] entry.
+* A valid header has the form "description", "machine_id" with optional
+* whitespace around the comma. Any other shape is rejected.
+* @param[in] line Candidate line, already trimmed of leading blanks.
+* @return Non-zero when the line matches the header pattern.
+*/
+static int InfIsMachineStartLine(LPSTR line) {
+    LPSTR q2, q3, q4;
+    if (!line || *line != '"') return 0;
+    q2 = STRCHR(line + 1, '"');
+    if (!q2) return 0;
+    q3 = STRCHR(q2 + 1, ',');
+    if (!q3) return 0;
+    q3++;
+    while (*q3 == ' ' || *q3 == '\t') q3++;
+    if (*q3 != '"') return 0;
+    q4 = STRCHR(q3 + 1, '"');
+    return q4 != NULL;
+}
+
+BOOL InfParseMachineEntry(LPINF_SECTION hSection, int start_index,
+                          int *next_index, MACHINE_ENTRY FAR *entry) {
+    int line_count;
+    int i;
+    int field_index = 0;
+    int found = 0;
+    LPSTR lineBuf;
+    if (!hSection || !entry || !next_index) return FALSE;
+    line_count = InfGetLineCount(hSection);
+    *next_index = line_count;
+    lineBuf = (LPSTR)ALLOC(256);
+    if (!lineBuf) return FALSE;
+    for (i = start_index; i < line_count; i++) {
+        LPCSTR far_line = InfGetLine(hSection, i);
+        LPSTR p;
+        unsigned int len;
+        if (!far_line) continue;
+        len = STRLEN(far_line);
+        if (len > 255) len = 255;
+        _fstrncpy(lineBuf, far_line, len);
+        lineBuf[len] = '\0';
+        p = lineBuf;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '\0' || *p == ';') continue;
+        if (InfIsMachineStartLine(p)) {
+            if (found) {
+                *next_index = i;
+                break;
+            }
+            {
+                LPSTR q2 = STRCHR(p + 1, '"');
+                LPSTR q3 = q2 ? STRCHR(q2 + 1, ',') : NULL;
+                LPSTR q4 = NULL;
+                if (q3) {
+                    q3++;
+                    while (*q3 == ' ' || *q3 == '\t') q3++;
+                    if (*q3 == '"') q4 = STRCHR(q3 + 1, '"');
+                }
+                if (q2 && q4) {
+                    int dlen = (int)(q2 - p) - 1;
+                    int ilen = (int)(q4 - q3) - 1;
+                    if (dlen > 0) {
+                        entry->description = (LPSTR)ALLOC(dlen + 1);
+                        if (entry->description) {
+                            _fstrncpy(entry->description, p + 1, dlen);
+                            entry->description[dlen] = '\0';
+                        }
+                    }
+                    if (ilen > 0) {
+                        entry->machine_id = (LPSTR)ALLOC(ilen + 1);
+                        if (entry->machine_id) {
+                            _fstrncpy(entry->machine_id, q3 + 1, ilen);
+                            entry->machine_id[ilen] = '\0';
+                        }
+                    }
+                    found = 1;
+                    field_index = 0;
+                }
+            }
+            continue;
+        }
+        if (!found) continue;
+        {
+            LPSTR comment = STRCHR(p, ';');
+            LPSTR value;
+            LPSTR copy;
+            if (comment) *comment = '\0';
+            InfTrimMachineLine(p);
+            if (*p == '\0') continue;
+            value = p;
+            {
+                unsigned int vlen = STRLEN(value);
+                if (vlen >= 2 && value[0] == '"' && value[vlen - 1] == '"') {
+                    value[vlen - 1] = '\0';
+                    value++;
+                }
+            }
+            copy = (LPSTR)ALLOC(STRLEN(value) + 1);
+            if (copy) STRCPY(copy, value);
+            switch (field_index) {
+            case 0:
+                if (copy && STRCMPI(copy, "system") == 0) {
+                    FREE(copy);
+                    copy = (LPSTR)ALLOC(STRLEN("system.drv") + 1);
+                    if (copy) STRCPY(copy, "system.drv");
+                }
+                entry->system_drv = copy;
+                break;
+            case 1: entry->kbd_drv = copy; break;
+            case 2: entry->kbd_type = copy; break;
+            case 3: entry->mouse_drv = copy; break;
+            case 4: entry->disp_drv = copy; break;
+            case 5: entry->sound_drv = copy; break;
+            case 6: entry->comm_drv = copy; break;
+            case 7: entry->himem_switch = copy; break;
+            case 8: entry->ebios = copy; break;
+            default:
+                if (entry->cookie_count < 10) {
+                    entry->cookies[entry->cookie_count] = copy;
+                    entry->cookie_count++;
+                } else if (copy) {
+                    FREE(copy);
+                }
+                break;
+            }
+            field_index++;
+        }
+    }
+    FREE(lineBuf);
+    return (BOOL)found;
+}
+
+void InfFreeMachineEntry(MACHINE_ENTRY FAR *entry) {
+    int i;
+    if (!entry) return;
+    if (entry->description) FREE(entry->description);
+    if (entry->machine_id) FREE(entry->machine_id);
+    if (entry->system_drv) FREE(entry->system_drv);
+    if (entry->kbd_drv) FREE(entry->kbd_drv);
+    if (entry->kbd_type) FREE(entry->kbd_type);
+    if (entry->mouse_drv) FREE(entry->mouse_drv);
+    if (entry->disp_drv) FREE(entry->disp_drv);
+    if (entry->sound_drv) FREE(entry->sound_drv);
+    if (entry->comm_drv) FREE(entry->comm_drv);
+    if (entry->himem_switch) FREE(entry->himem_switch);
+    if (entry->ebios) FREE(entry->ebios);
+    for (i = 0; i < 10; i++) {
+        if (entry->cookies[i]) FREE(entry->cookies[i]);
+        entry->cookies[i] = NULL;
+    }
+    entry->description = NULL;
+    entry->machine_id = NULL;
+    entry->system_drv = NULL;
+    entry->kbd_drv = NULL;
+    entry->kbd_type = NULL;
+    entry->mouse_drv = NULL;
+    entry->disp_drv = NULL;
+    entry->sound_drv = NULL;
+    entry->comm_drv = NULL;
+    entry->himem_switch = NULL;
+    entry->ebios = NULL;
+    entry->cookie_count = 0;
 }

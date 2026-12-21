@@ -29,13 +29,12 @@ int display_menu(int x, int y, int width, int height, const char *title, char **
 void setup_welcome(void);
 int setup_type_menu(void);
 void setup_directory_menu(char *directory);
-int prompt_for_disk(char disk);
 void setup_loading_screen(void);
 void display_completion_screen(void);
 
 /* Новые функции для статичных элементов экранов */
 void draw_standard_header(void);
 void draw_standard_footer(void);
-void draw_main_content_area(void);
+void draw_stage_panel(int current_stage);
 
 #endif

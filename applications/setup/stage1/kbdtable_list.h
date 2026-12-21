@@ -88,4 +88,12 @@ int kbdtable_list_count(void);
  */
 void kbdtable_list_free(void);
 
+/*!
+@brief Returns the keyboard table entry at position @p index (zero-based).
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching KbdTableEntry, or NULL when out of range.
+@retval NULL The index is negative or >= kbdtable_list_count().
+*/
+KbdTableEntry *kbdtable_list_get(int index);
+
 #endif

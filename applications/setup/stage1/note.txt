@@ -1,5 +1,11 @@
+Учтено: стадия Disk Space Check удаляется из панели (6 стадий вместо 7), `check_disk_space()` остаётся функцией без отдельной стадии. Индексы вызовов сдвигаются: File Copy 5→4, Complete 6→5.
+
+```
 # Сводный анализ и план работ (Stage 1: DOS Setup)
-# Актуализировано: миграция на setupinf.lib завершена, начата работа по [data]
+# Самодостаточная редакция: все сведения содержатся в этом файле.
+# Актуализировано по логу полного прогона: M1/M2/L14/L15/L16/L20 закрыты,
+# подтверждены форматы всех разобранных секций, найдены новые дефекты
+# копирования и детекции. Принято решение убрать стадию Disk Space Check.
 
 ===============================================================================
 I. СРЕДА И ОГРАНИЧЕНИЯ
@@ -14,64 +20,113 @@ I. СРЕДА И ОГРАНИЧЕНИЯ
 * Doxygen: только английский, блочные /*! ... */ с Qt-маркерами.
   Обязательны @brief/@param/@return/@retval, включая @retval NULL.
 * ЗАПРЕТ: не менять логику, форматирование, отступы, обычные комментарии.
-  Исключение — явно согласованные задачи Трека 2.
-* БИБЛИОТЕКА setupinf НЕ МОДИФИЦИРУЕТСЯ. Только использование готового API.
+  Исключение — явно согласованные задачи.
+* БИБЛИОТЕКА setupinf: базовый API не менять. Расширение ([data], [machine],
+  InfReadLine/InfOpenFile для DOS) выполнено пользователем и принято.
+* Перед предложением правки сверять загруженный файл: не предлагать
+  то, что уже внесено.
+* Обращение к пользователю: только на «Вы».
 
 ===============================================================================
-II. ТЕКУЩИЙ СТАТУС
+II. ТЕКУЩИЙ СТАТУС (подтверждено логом прогона)
 ===============================================================================
-Сборка: LINK setup.exe + INST setup.exe без ошибок, W112 отсутствует.
+Сборка проходит. Прогон доходит до фазы копирования и корректно
+завершается по Cancel с кодом 1 через ветку if (!copy_files()).
 
-МИГРАЦИЯ ЗАВЕРШЕНА:
-* section_list.obj исключён из makefile.
-* inf_parser.c: все парсеры на InfFindSection/InfGetLineCount/InfGetLine.
-* parse_language_section использует InfParseLanguageLine + InfFreeLanguageEntry
-  с копированием far->near (версия без near-буферов недопустима, даёт W112).
-* setup.c: g_hInf = InfOpen(...), load_inf_file() удалён.
-* resources.c: free_resources() -> InfClose(). InfClose сам вызывает
-  InfClearAllCache, отдельный вызов не нужен.
-* setup_core.c: select_machine_type() на новом API.
-* launch_stage2() использует execl().
+ПОРЯДОК main() (фактический):
+  setup_config_init -> log_init -> parse_command_line -> init_ui
+  -> InfOpen -> проверка g_hInf/file_exists (диалог + return 1)
+  -> setup_loading_screen -> preparse_inf_file -> setup_welcome
+  -> setup_type_menu -> parse_machine_section -> detect_cpu_type
+  -> detect_machine_id -> parse_display/mouse/kbdtype/kbdlay/language/network
+  -> display_configuration_confirmation -> setup_directory_menu
+  -> sprintf systemDir/tempDir -> detect_setup_mode -> check_disk_space
+  -> setup_directories -> parse_disks_section -> parse_inf_file
+  -> copy_files -> update_autoexec_bat/update_config_sys/setup_configuration
+  -> display_completion_screen -> launch_stage2 -> cleanup.
 
-ТЕКУЩАЯ ЗАДАЧА: парсинг [data] и применение значений в setup.
-Требование: парсер проектируется под будущий перенос в setupinf.
+ЧТО ПОДТВЕРЖДЕНО РАБОЧИМ:
+* [data]: 29 строк секции, применено 14 ключей. Все значения корректны
+  (neededspace386=6300000, 286=4500000, Net=200000, defxlat=437,
+  startup=WIN.COM, defdir=C:\WINDOWS, deflang=usa, defkeydll=usadll,
+  exec=win.com, execcmd="/r /q:", 2xlogodata=disk2:cgalogo.rle).
+* apply_data_defaults: windowsDir=C:\WINDOWS. L13 закрыт.
+* [machine]: 120 строк -> 11 записей. Полный дамп всех полей читаемый,
+  мусора нет -> M1 ЗАКРЫТ (InfFreeMachineEntry закомментирован,
+  владение far-строками передано списку).
+* detect_cpu_type: 286 (type=1).
+* detect_machine_id: INT 15h/C0h model=0xFC submodel=0x00 rev=0x01
+  -> generic AT -> ID "1" -> index 4.
+* [display]: 14 записей, все 9 полей разобраны, пустые поля корректны.
+* [pointing.device]: 8 записей, опциональные vmd/dos_driver корректны.
+* [keyboard.types]: 11 записей, второе поле — ссылка на tables.
+* [keyboard.tables]: 21 запись, префикс "2:" сохранён в dll.
+* [language]: 14 записей; usa принят с disk=0 и пустым file.
+* [network]: 10 записей, VDD разобраны (2-3 на запись).
+* System Information: экран из 7 компонентов + No Changes работает,
+  подтверждение логируется с индексом машины -> L16 ЗАКРЫТ.
+* check_disk_space: Required 4500000, Available 2013265920 — проход.
+* setup_directories: созданы C:\WINDOWS и C:\WINDOWS\SYSTEM.
+* [disks]: 5 записей разобраны (path=".", label, tag) -> L20 ЗАКРЫТ.
+* parse_inf_file: file_list из 9 записей; условие "Net" корректно
+  отбрасывает win.src и system.src при admin_setup=0.
+* copy_files: подсчёт знаменателя прогресса работает ("9 files to copy"),
+  кэш current_disk работает (один промпт на диск).
+* Отчётность об ошибках: при сбое kernel.exe вызван display_file_error,
+  Cancel -> return 0 -> main выдал "File copy failed" -> cleanup.
+  L14 ЗАКРЫТ.
+* cleanup: machine_list, display_list (display_list_clear в логе),
+  mouse_list, kbdtype_list освобождены -> M2 ЗАКРЫТ.
+
+НОВЫЕ НАБЛЮДЕНИЯ ИЗ ПРОГОНА:
+* Копирование падает на втором файле: source ".\kernel.exe",
+  "Error: Cannot open source file". SETUP.EXE из ".\SETUP.EXE"
+  скопирован успешно. Причина: путь диска "." разрешается относительно
+  текущего каталога, а не источника установки; часть файлов физически
+  отсутствует либо лежит в сжатом виде под другим именем.
+* Список копирования содержит только 9 файлов: [windows.system] дал
+  4 (kernel.exe, gdi.exe, user.exe, win.cnf), [windows] дал 5.
+  Для полного клона этого недостаточно — нужен разбор остальных
+  копирующих секций и проверка, не режет ли строки B0/B4.
+* Дисплей и мышь берутся из записи машины (disp_drv=egahires,
+  mouse_drv=nomouse), а не из железа. Оригинал на той же конфигурации
+  показывает VGA и "Microsoft, or IBM PS/2". Расхождение подтверждено.
 
 ===============================================================================
-III. ПОДТВЕРЖДЁННЫЕ ФОРМАТЫ СЕКЦИЙ
+III. ПАНЕЛЬ СТАДИЙ (принятое решение)
 ===============================================================================
+Стадия "Disk Space Check" УДАЛЯЕТСЯ из панели как лишняя: проверка места
+не имеет собственного экрана и не требует отдельной стадии.
 
---- [language] ----------------------------------------------------------------
-Грамматика: code = [disk:]filename , "description"
-* 14 записей, все с диска 2 кроме usa.
-* usa имеет ПУСТОЕ поле файла — валидная запись (язык по умолчанию).
-* DLL не уникальна: langsca.dll (dan/fin/ice/nor/swe),
-  langeng.dll (eng/fcf/itn/por). Ключ уникален только по code.
-* InfParseLanguageLine проверен трассировкой, формат понимает верно,
-  usa принимается (disk=0, file=""). V1 ЗАКРЫТ.
+Новый массив stages[] (6 элементов):
+  0  Welcome            setup_welcome()
+  1  Setup Type         draw_setup_type_layout()
+  2  Configuration      draw_sysinfo_layout()
+  3  Target Directory   draw_directory_layout()
+  4  File Copy          copy_files()
+  5  Complete           display_completion_screen()
 
---- [keyboard.types] ----------------------------------------------------------
-Грамматика: code = "description" , tableref
-* 11 записей. Второе поле — ССЫЛКА на ключ [keyboard.tables], НЕ имя файла.
-* 10 записей -> nodll, 1 запись (t2s1oliv) -> usadll.
-* InfParseKeyboardLine НЕ подходит (ожидает файл первым).
+Требуемые правки:
+* ui.c draw_stage_panel: массив stages[] — 6 элементов, цикл for i < 6.
+* ui.c draw_stage_panel: Doxygen @param переписать под 6 стадий
+  (сейчас описаны 8 — расхождение с кодом).
+* setup_core.c copy_files: draw_stage_panel(5) -> draw_stage_panel(4).
+* screens.c display_completion_screen: добавить draw_stage_panel(5)
+  (сейчас панель на этом экране не рисуется вовсе).
+* Остальные вызовы (0,1,2,3) не меняются.
 
---- [keyboard.tables] ---------------------------------------------------------
-Грамматика: code = [disk:]file , "description"
-* 21 запись, все с диска 2 кроме nodll (пустой файл).
-* Формат идентичен [language]. InfParseKeyboardLine подходит.
-* Порядок ОБЯЗАН быть алфавитным по описанию (требование INF для
-  Control Panel International Dialog) -> вставка в голову недопустима.
-* Две записи "US" (nodll, usadll) — поиск по описанию неоднозначен.
+check_disk_space() остаётся в main() на прежнем месте, стадии и экрана
+не получает. Её exit(1) — отдельный дефект (см. N4).
 
+===============================================================================
+IV. ПОДТВЕРЖДЁННЫЕ ФОРМАТЫ СЕКЦИЙ
+===============================================================================
 --- [data] --------------------------------------------------------------------
-Грамматика: key = value  (одиночный словарь, не набор записей)
-* 14 ключей. ВСЕ строки с отступом 4 пробела.
-* Значения бывают: bare (WIN.COM), quoted ("win.com"),
-  путь с диском (C:\WINDOWS), префикс диска (2:cgalogo.rle),
-  число (6300000), командная строка с пробелами.
-* Ключ может начинаться с цифры: 2xlogodata.
+Грамматика: key = value. 14 ключей, отступ 4 пробела; строк в секции 29
+(включая комментарии и орфан-строку). Значения: bare, quoted, путь с
+диском, префикс диска, число, командная строка с пробелами.
+Ключ может начинаться с цифры: 2xlogodata.
 
-Ключи и назначение:
 | Ключ            | Тип      | Назначение                              |
 |-----------------|----------|-----------------------------------------|
 | neededspace386  | long     | 6300000, мин. место для 386             |
@@ -81,181 +136,272 @@ III. ПОДТВЕРЖДЁННЫЕ ФОРМАТЫ СЕКЦИЙ
 | defdir          | path     | C:\WINDOWS — каталог по умолчанию       |
 | shortname       | string   | Windows — короткое имя для UI           |
 | welcome         | quoted   | "Microsoft Windows Version 3.00"        |
-| deflang         | code     | usa — ссылка на ключ [language]         |
+| deflang         | code     | usa — ключ [language]                   |
 | defxlat         | int      | 437 — кодовая страница по умолчанию     |
-| defkeydll       | code     | usadll — ссылка на ключ [keyboard.tables]|
+| defkeydll       | code     | usadll — ключ [keyboard.tables]         |
 | exec            | quoted   | "win.com" — запуск после завершения     |
 | execcmd         | quoted   | "/r /q:" — аргументы для exec           |
 | 2xlogodata      | disk:file| 2:cgalogo.rle — лого для 2.x драйвера   |
 | readme          | quoted   | "notepad /.setup readme.txt"            |
 
-ЛОВУШКИ ПАРСИНГА [data]:
-1. Отступы: InfFindSection проверяет ';' только в колонке 0, поэтому
-   строки "    ; comment" ПОПАДАЮТ в данные. lineCount завышен.
-   Парсер обязан пропускать ';' после пропуска пробелов.
-2. Орфанная строка-продолжение комментария без ';':
-   "      installation of a 2.X display driver." — не содержит '=',
-   должна отбрасываться по отсутствию '='.
-3. defdir = C:\WINDOWS содержит ':', но это НЕ префикс диска.
-   remove_disk_prefix() уничтожит путь. Применять нельзя.
-4. execcmd = "/r /q:" содержит ':' в конце. То же.
-5. neededspace* > 32767 -> только long, atoi/atol через int недопустим.
-6. 2xlogodata — единственный ключ с реальным префиксом диска.
-7. readme содержит пробелы — не токенизировать.
+ЛОВУШКИ: ';' после отступа — не комментарий для InfFindSection;
+орфанная строка без '=' отбрасывается; ':' в defdir и execcmd НЕ префикс
+диска; neededspace* только long; readme не токенизировать по пробелам.
 
-СВЯЗИ МЕЖДУ СЕКЦИЯМИ (подтверждено):
-  [data].deflang    -> ключ [language]        (заменяет хардкод "usa")
-  [data].defkeydll  -> ключ [keyboard.tables] (заменяет хардкод USA)
-  [data].startup    -> файл для launch_stage2 (заменяет хардкод WIN.COM)
-  [data].defdir     -> g_config.windowsDir    (заменяет хардкод C:\WINDOWS)
+--- [language] ----------------------------------------------------------------
+code = [disk:]filename , "description". 14 записей. Все с диска 2 кроме
+usa (пустой файл, disk=0 — валидно). DLL не уникальна: langsca.dll
+(dan/fin/ice/nor/swe), langeng.dll (eng/fcf/itn/por). Уникален code.
+LanguageEntry: name, dll, description. Поля code НЕТ.
 
-Комментарий [keyboard.types] "if devkeydll == usadll" refers to
-[data].defkeydll. Цепочка разрешения клавиатуры:
-  machine.kbd_type -> kbdtype_list_find() -> tableref
-                   -> kbdtable_list_find() -> file/disk
-  Признак USA: tableref == g_data.defkeydll == "usadll"
+--- [keyboard.types] ----------------------------------------------------------
+code = "description" , tableref. 11 записей. Второе поле — ССЫЛКА на ключ
+[keyboard.tables], НЕ имя файла. 10 -> nodll, 1 (t2s1oliv) -> usadll.
+InfParseKeyboardLine НЕ подходит. Парсер ручной.
+
+--- [keyboard.tables] ---------------------------------------------------------
+code = [disk:]file , "description". 21 запись. Формат как [language].
+Порядок в INF уже алфавитный по описанию (Belgian..US-International).
+Две записи "US" (nodll, usadll) — поиск по описанию неоднозначен (K4).
+Префикс "2:" хранится в dll, снимается в resolve_keyboard_dll.
+
+--- [disks] -------------------------------------------------------------------
+N = path , "label" , tag. 5 записей ('1'..'5'), path = "." во всех.
+Пример: 1 =. ,"Microsoft Windows 3.0 Disk #1",disk1
+parse_disks_section вызывается из main перед parse_inf_file (L20 закрыт).
+path="." требует разрешения относительно источника, а не текущего
+каталога — см. N1.
+
+--- [machine] -----------------------------------------------------------------
+"description" , "id" затем строки-продолжения в фиксированном порядке:
+system_drv, kbd_drv, kbd_type, mouse_drv, disp_drv, sound_drv, comm_drv,
+himem_switch, ebios, далее cookies (до 10). 11 записей, 120 строк.
+"system" в первом поле заменяется на "system.drv" (L3).
+Подтверждённые ID: 10,6,2,7,1,8,11,9,5,12,13.
+Cookies реально встречаются: emmexclude=..., 8042ReadCmd/WriteCmd,
+VirtualHDirq=NO. himem_switch у Toshiba 1600 = "TOSHIBA".
+
+--- [display] -----------------------------------------------------------------
+name = 9 полей: driver_file, description, resolution, grabber_286,
+logo_code, vdd_file, grabber_386, ega_sys, logo_data. 14 записей.
+Пустые поля допустимы (,,). vdd может быть "x:*vddvga".
+DisplayEntry: 10 far-строк + next.
+
+--- [pointing.device] ---------------------------------------------------------
+name = driver_file, description, vmd, dos_driver. 8 записей;
+последние два поля опциональны.
+
+--- [network] -----------------------------------------------------------------
+name = driver_file, description, help_file, opt_file, winini_sect_name,
+sysini_sect_name, далее VDD (переменное число). 10 записей.
+nonet имеет пустой driver_file и описание "No Network Installed".
+
+СВЯЗИ:
+[data].deflang   -> ключ [language]
+[data].defkeydll -> ключ [keyboard.tables]
+[data].startup   -> файл для launch_stage2
+[data].defdir    -> g_config.windowsDir
+machine.kbd_type -> kbdtype_list_find -> tableref -> kbdtable_list_find
+Признак USA: tableref == g_data.defkeydll == "usadll".
 
 ===============================================================================
-IV. РЕЕСТР ПРОБЛЕМ
+V. РЕЕСТР ПРОБЛЕМ
 ===============================================================================
+--- ЗАКРЫТО -------------------------------------------------------------------
+| C1 | parse_section_line в resources.c  | удалена при миграции.          |
+| C3 | system() в launch_stage2          | заменён на execl().            |
+| C4 | fgets(256) в section_list.c       | файл удалён.                   |
+| M1 | machine use-after-free            | InfFreeMachineEntry не вызыва- |
+|    |                                   | ется; дамп полей в логе чистый.|
+| M2 | free_resources                    | display_list_free вызывается   |
+|    |                                   | (display_list_clear в логе).   |
+| L13| setup_directory_menu              | берёт windowsDir из defdir.    |
+| L14| copy_files                        | Retry/Cancel через             |
+|    |                                   | display_file_error; Cancel ->  |
+|    |                                   | return 0; ветка main достижима.|
+| L15| экран копирования                 | прогресс-бар + "Copying: имя"; |
+|    |                                   | знаменатель считается заранее.|
+| L16| System Information                | 7 компонентов + No Changes,    |
+|    |                                   | выбор значений, apply_machine. |
+| L17| display_file_error                | (LIGHTGRAY<<4)|BLACK.          |
+| L18| draw_box Doxygen                  | описан LIGHTGRAY, совпадает.   |
+| L20| parse_disks_section               | не static, вызывается из main, |
+|    |                                   | 5 дисков в списке.             |
+| L21| preparse Doxygen                  | требует сверки: в актуальном   |
+|    |                                   | inf_parser.c описан полный     |
+|    |                                   | проход, выполняется [data].    |
+|    |                                   | ОСТАЁТСЯ ОТКРЫТЫМ.             |
+| S3 | setup_type_menu                   | Express/Custom/Minimum.        |
+| S4 | get_current_language              | g_data.deflang, fallback usa.  |
+| B1 | обход ошибки открытия INF           | проверка в main до welcome.    |
+| K1 | префикс "2:" в kbdtable.dll       | снимается потребителем.        |
+| K2 | KbdTypeEntry.dll                  | хранит ключ tables.            |
+| K5 | цепочка machine->type->table      | resolve_keyboard_dll.          |
+| D9 | порядок стадий                    | решено удалением Disk Space    |
+|    |                                   | Check; индексы 0..5, см. III.  |
+| —  | миграция на setupinf              | выполнена.                     |
+| —  | «Available: -1»                   | только без примонтированного C:.|
 
---- setupinf.c (НЕ ПРАВИМ, только учитываем) ----------------------------------
-| B0 | InfFindSection | ALLOC(256) + INF_READ_LINE(...,256). Усечение строк  |
-|    |                | >255. C4 не устранён, а переехал. [pif] до 400 симв. |
-| B1 | InfOpen        | Не проверяет существование файла. g_hInf не-NULL для   |
-|    |                | отсутствующего INF, в main() результат не проверяется.|
-|    |                | Setup доходит до "completed successfully" с пустыми  |
-|    |                | списками. Обход на стороне setup: проверять файл.    |
-| B2 | InfFindSection | newSec->name = ALLOC(...) без проверки NULL.         |
-| B3 | InfFindSection | При OOM частично собранная секция кэшируется как     |
-|    |                | полная. Молчаливая потеря данных.                    |
-| B4 | InfFindSection | Ветка else if (inTarget && lineBuf[0]=='[')           |
-|    |                | недостижима. Чтение до EOF каждый раз.               |
-| B5 | InfFindSection | '[' и ';' распознаются только в колонке 0.           |
-|    |                | КРИТИЧНО для [data]: все строки с отступом.          |
-| B6 | InfReadLine    | static буфер, общее состояние на все хэндлы (Windows)|
-| B7 | mem_platf.h    | FREE для Windows некорректен. DOS-ветка чиста.       |
+--- НОВЫЕ (подтверждены прогоном) ---------------------------------------------
+| N1 | copy_files / disk_list / copy_file| Источник ".\kernel.exe" не     |
+|    |                                   | открывается. path="." из       |
+|    |                                   | [disks] берётся как есть и     |
+|    |                                   | разрешается от текущего        |
+|    |                                   | каталога. Нужно: определить    |
+|    |                                   | корень источника (каталог      |
+|    |                                   | SETUP.EXE или /s:), проверить  |
+|    |                                   | наличие/имена сжатых файлов.   |
+|    |                                   | БЛОКЕР копирования.            |
+| N2 | детекция display/mouse            | берутся из machine (egahires,  |
+|    |                                   | nomouse), а не из железа.      |
+|    |                                   | Оригинал: VGA + Microsoft/PS2. |
+| N3 | полнота списка копирования        | 9 файлов: [windows.system]=4,  |
+|    |                                   | [windows]=5. Остальные секции  |
+|    |                                   | не разбираются (S5). Проверить |
+|    |                                   | влияние B0/B4 на длину строк.  |
+| N4 | check_disk_space                  | exit(1) минует cleanup:        |
+|    |                                   | free_resources/log_close не    |
+|    |                                   | выполняются. Вернуть код в     |
+|    |                                   | main.                          |
+| N5 | display_completion_screen         | не вызывает draw_stage_panel;  |
+|    |                                   | панель на финальном экране     |
+|    |                                   | отсутствует. Добавить (5).     |
+
+--- setupinf (правки только по согласованию) ----------------------------------
+| B0 | InfFindSection | ALLOC(256)+INF_READ_LINE(...,256): усечение строк  |
+|    |                | >255. [pif] до 400 символов.                       |
+| B2 | InfFindSection | newSec->name = ALLOC(...) без проверки NULL.       |
+| B3 | InfFindSection | при OOM частичная секция кэшируется как полная.    |
+| B4 | InfFindSection | ветка else if (inTarget && lineBuf[0]=='[')        |
+|    |                | недостижима; чтение до EOF каждый раз.             |
+| B5 | InfFindSection | '[' и ';' только в колонке 0.                      |
+| B6 | InfReadLine    | Windows: static буфер на все хэндлы.               |
+| B7 | mem_platf.h    | FREE для Windows некорректен; DOS-ветка чиста.     |
 
 --- ПОДТВЕРЖДЕНО В setup / *_list ---------------------------------------------
-| L1 | should_copy_file    | "Net" -> admin_setup. Комментарий говорит      |
-|    |                     | "administrative". ТРЕБУЕТ РЕШЕНИЯ по семантике.|
-| L2 | disk_list_add,      | Вставка в ГОЛОВУ. Порядок обратен INF.         |
-|    | language_list_add   | Для kbdtable нарушает требование алфавита.     |
-| L3 | parse_machine_entry | "system" -> "system.drv" хардкодом.            |
-| L4 | setup_configuration | SYSTEM.INI с vga.drv/keyboard.drv хардкодом.     |
-| L5 | language_list_find, | _fstrcmp без каста (const char far*).          |
-|    | network_list_find   | mouse_list_find каст имеет.                    |
-| L5b| copy_machine_files  | log_message("%s", machine_entry->system_drv) —   |
-|    |                     | far в %s. Нужен %Fs или near-копия.            |
-| L6 | machine_list_init,  | Обнуляют head/size без освобождения узлов.     |
-|    | network_list_init,  | display/mouse делегируют в free/clear.         |
-|    | language_list_init  | Латентная утечка при повторном разборе.        |
-| L7 | add_section_files   | char condition[256] (near) кастуется к far*.     |
-| L8 | display_list_add,   | strlen() от параметров без NULL-guard.         |
-|    | file_list_add_entry |                                                |
-| L9 | inf_parser.h        | Дублирует прототипы machine_list_*.              |
-| L10| setup_core.h        | Doxygen select_network() описывает @param config,|
-|    |                     | но функция без параметров.                     |
-| L11| inf_parser.h        | Нет прототипов parse_display_section,          |
-|    |                     | parse_kbdlay_section, add_section_files,       |
-|    |                     | add_setup_files, remove_disk_prefix.             |
+| L1 | should_copy_file    | "Net" -> admin_setup; требует решения        |
+|    |                     | семантики (в прогоне отбрасывает *.src).     |
+| L2 | disk_list_add,      | вставка в голову; порядок обратен INF.       |
+|    | language_list_add,  | Для kbdtable порядок в INF уже алфавитный,   |
+|    | kbdtable_list_add   | но механизм вставки требует сверки (K3).     |
+| L3 | parse_machine_entry | "system" -> "system.drv" хардкодом.          |
+| L4 | setup_configuration | SYSTEM.INI: display/keyboard/mouse и шрифты    |
+|    |                     | хардкодом по CPU, а не из выбора System Info.  |
+| L5 | language_list_find, | _fstrcmp без каста (const char far*).        |
+|    | network_list_find   |                                              |
+| L5b| copy_machine_files  | far в %s (мёртвый код).                      |
+| L6 | machine_list_init,  | обнуление head/size без освобождения;          |
+|    | network_list_init,  | латентная утечка при повторном разборе.        |
+|    | language_list_init, |                                              |
+|    | kbdtable_list_init  |                                              |
+| L7 | add_section_files   | near condition[256] кастуется к far*.        |
+| L8 | display_list_add,   | strlen() от параметров без NULL-guard.       |
+|    | file_list_add_entry |                                              |
+| L9 | inf_parser.h        | дублирует прототипы machine_list_*.          |
+| L10| setup_core.h        | Doxygen select_network описывает @param.     |
+| L11| inf_parser.h        | состав прототипов сверить после снятия static  |
+|    |                     | с parse_disks_section.                       |
+| L12| ui.c prompt_for_disk| char insert_disk вместо char*; две утечки      |
+|    |                     | get_disk_label(). СВЕРИТЬ по актуальному ui.c. |
+| L19| setup.c main        | Doxygen: "Displays the welcome screen and      |
+|    |                     | loads the INF file" — INF открывается раньше.|
+| L21| inf_parser.c        | Doxygen preparse описывает полный проход.    |
 
 --- КЛАВИАТУРНЫЕ --------------------------------------------------------------
-| K1 | parse_kbdlay_section | Префикс "2:" не снимается с поля dll.         |
-| K2 | KbdTypeEntry.dll     | Хранит ссылку на ключ tables, не имя файла.     |
-| K3 | kbdtable_list.c      | Порядок вставки критичен. Файл не загружен.     |
-| K4 | UI                   | Дедупликация двух "US" не реализована.          |
-| K5 | setup_core.c         | Цепочка machine->type->table не реализована.    |
+| K3 | kbdtable_list.c     | порядок вставки: проверить, что хвостовая.     |
+| K4 | UI                  | дедупликация двух "US" не реализована.         |
 
---- ТРЕБУЕТ ПРОВЕРКИ (файлов нет) ---------------------------------------------
-| V2 | file_utils.h    | MAX_PATH (в исходной заметке 80).                 |
-| V3 | file_utils.c    | expand_file(): spawnl vs system().                |
-| V4 | system_info.c   | ASM-детект 386: бит 14 вместо бита 18 (AC flag).  |
-| V5 | resources.h     | MAX_LANGUAGE_LENGTH >= 4.                       |
-| V6 | screens.c       | setup_type_menu(): всегда 1?                      |
-| V7 | kbdtype_list.c  | Порядок вставки, структура.                       |
-| V9 | setupinf.h      | Точные определения LPSTR/LPINF_SECTION/ENTRY.     |
-| V10| setupinf_internal.h | INF_READ_LINE для DOS: читает ли >255, CRLF.  |
-| V11| makefile        | Состав setupinf.lib, STACKSIZE.                   |
+--- ТРЕБУЕТ ПРОВЕРКИ ----------------------------------------------------------
+| V2 | file_utils.h        | MAX_PATH.                                      |
+| V3 | file_utils.c        | expand_file(): spawnl vs system(); обработка   |
+|    |                     | сжатых файлов — связано с N1.                  |
+| V4 | system_info.c       | ASM-детект 386: бит 14 vs бит 18 (AC flag).      |
+| V11| makefile            | состав setupinf.lib, STACKSIZE.                |
 
 --- ЗАГЛУШКИ ------------------------------------------------------------------
-| S1 | copy_files()        | Возвращает 1 без копирования.                   |
-| S2 | select_network()    | Жёстко "nonet".                                 |
-| S3 | setup_type_menu()   | Не проверено, предположительно всегда 1.        |
-| S4 | get_current_language| Жёстко "usa", должен брать [data].deflang.      |
-| S5 | ~25 секций INF      | [win.copy], [sysfonts], [fonts], [pif],         |
-|    |                     | [compatibility] и др. не парсятся.              |
+| S2 | select_network()    | жёстко "nonet"; вызывается только при /n.      |
+| S5 | ~25 секций INF      | [win.copy], [sysfonts], [fonts], [pif],        |
+|    |                     | [compatibility] и др. не парсятся (см. N3).    |
+
+--- МЁРТВЫЙ КОД ---------------------------------------------------------------
+| D5 | setup_core.c        | select_machine_type() — не вызывается.         |
+| D6 | setup_core.c        | copy_machine_files() — не вызывается;          |
+|    |                     | системный драйвер машины не копируется.        |
+| D7 | setup_core.c        | find_file_copy_section() — не вызывается.      |
+| D8 | resources.c         | get_string_for_cpu(), get_int(),               |
+|    |                     | get_private_profile_int() — не вызываются.     |
 
 --- ТРЕБУЕТ РЕШЕНИЯ -----------------------------------------------------------
-| D1 | Брендинг | [data].welcome = "Microsoft Windows Version 3.00",     |
-|    |          | shortname = Windows. Макросы PRODUCT_NAME = "Janus",   |
-|    |          | PRODUCT_VERSION = "3.0". Что первично — INF или макрос?|
-| D2 | startup vs exec | startup = WIN.COM (оболочка), exec = "win.com" |
-|    |                 | + execcmd = "/r /q:" (действие после установки).|
-|    |                 | Это разные сущности, не дубликаты.              |
+| D1 | брендинг            | [data].welcome/shortname vs PRODUCT_NAME.      |
+| D2 | startup vs exec     | startup — оболочка Stage 2; exec+execcmd —     |
+|    |                     | действие после установки. Разные сущности.     |
+| D4 | псевдо-диск -1      | sentinel в add_setup_files; хранится как 255.  |
+|    |                     | В логе source='SETUP.INF' (относительный путь).|
+|    |                     | Решение: константа + флаг полного пути, либо |
+|    |                     | регистрация INF как файла диска '1'.           |
 
 ===============================================================================
-V. ДОКУМЕНТИРОВАНИЕ
+VI. ДОКУМЕНТИРОВАНИЕ
 ===============================================================================
-| Файл              | Статус                                          |
-|-------------------|-------------------------------------------------|
-| disk_list.c/h     | Готово, @retval NULL добавлен.                    |
-| display_list.c/h  | Выдано, применение не подтверждено сборкой.       |
-| file_list.c/h     | Выдано, применение не подтверждено.               |
-| network_list.c/h  | Выдано, применение не подтверждено.               |
-| mouse_list.c/h    | Выдано, применение не подтверждено.               |
-| machine_list.c/h  | Выдано, применение не подтверждено.               |
-| language_list.c/h | Выдано, применение не подтверждено.               |
-| kbdtype_list.c/h  | НЕ НАЧАТО, файлы не загружались.                  |
-| kbdtable_list.c/h | НЕ НАЧАТО, файлы не загружались.                  |
-| inf_parser.c      | НЕ НАЧАТО, 20 предупреждений.                     |
-| inf_parser.h      | НЕ НАЧАТО.                                        |
-| setup.c           | Doxygen есть.                                     |
-| setup_core.c      | Doxygen есть (кроме L10 в .h).                    |
-| resources.c       | Doxygen есть.                                     |
-| setupinf.c        | Библиотека, не трогаем.                           |
-| inf_language.c    | Библиотека, не трогаем.                           |
-| inf_keyboard.c    | Библиотека, не трогаем.                           |
-| inf_country.c     | Библиотека, не трогаем.                           |
-| mem_platf.h       | Библиотека, не трогаем.                           |
+| *_list.c/h           | готово, @retval NULL есть.                       |
+| inf_parser.c         | Doxygen есть; preparse @brief устарел (L21).       |
+| inf_parser.h         | НЕТ Doxygen; L9/L11.                             |
+| setup.c              | Doxygen есть; порядок шагов main устарел (L19).    |
+| setup_core.c         | Doxygen есть; copy_files описан без прогресса.     |
+| setup_core.h         | Doxygen есть; L10.                               |
+| resources.c          | Doxygen есть.                                    |
+| ui.c                 | draw_stage_panel @param описывает 8 стадий —       |
+|                      | привести к 6 после удаления Disk Space Check.      |
+| dialog.c             | Doxygen есть; display_yesno: ESC=exit не описан.   |
+| screens.c            | Doxygen есть; layout-функции упоминают             |
+|                      | draw_main_content_area, которого нет в ui.c.       |
+| help.c / log.c/h     | Doxygen есть.                                    |
+| system_info.c/.h     | Doxygen есть.                                    |
+| video.c/.h           | save/restore_screen_area без Doxygen.              |
+| file_utils.c/.h      | комментарии // при заявленном C89.                 |
+| setupinf.c/.h        | библиотека; правки по согласованию.               |
+| mem_platf.h          | библиотека; B7.                                  |
 
 ===============================================================================
-VI. ПЛАН
+VII. ПЛАН (очередность)
 ===============================================================================
+ПРИОРИТЕТ 0 — БЛОКЕР КОПИРОВАНИЯ:
+0a. N1: определить корень источника и правило разрешения path из [disks].
+    Проверить фактические имена файлов на диске (сжатые/несжатые),
+    сверить file_utils.c (V3). Без этого установка не проходит.
+0b. N3: разобраться, почему [windows.system] дал 4 файла; проверить
+    влияние B0/B4; добавить разбор остальных копирующих секций (S5).
 
-ТРЕК 2 (текущий, согласован): СЕКЦИЯ [data]
-2.1. inf_data.h — DATA_ENTRY + прототипы в стиле библиотеки.
-     При переносе влить в setupinf.h, файл удалить.
-2.2. inf_data.c — InfParseDataLine / InfFreeDataEntry.
-     Стиль и макросы идентичны inf_language.c/inf_keyboard.c.
-     Отличие: НЕ делает MEMSET entry (накопительный парсер).
-     При переносе: убрать shim-блок, включить setupinf_internal.h.
-2.3. inf_parser.c — g_data, parse_data_section(), apply_data_defaults().
-     parse_data_section() вызывается ПЕРВОЙ в preparse_inf_file().
-2.4. Применение: check_disk_space (все три neededspace),
-     launch_stage2 (startup), defdir -> windowsDir/systemDir/tempDir.
-2.5. Отложено до загрузки resources.h/screens.c:
-     deflang -> get_current_language, welcome/shortname -> UI,
-     exec+execcmd -> post-setup, readme -> справка,
-     defxlat -> кодовая страница, 2xlogodata -> лого 2.x.
-2.6. makefile: добавить inf_data.obj.
+ПРИОРИТЕТ 1 — ПАНЕЛЬ И ЗАВЕРШЕНИЕ:
+1. Удалить Disk Space Check: stages[] -> 6, цикл i<6, Doxygen @param.
+2. copy_files: draw_stage_panel(4).
+3. N5: display_completion_screen добавить draw_stage_panel(5).
+4. N4: check_disk_space возвращать код вместо exit(1).
 
-ТРЕК 1: ДОКУМЕНТИРОВАНИЕ
-kbdtype_list -> kbdtable_list -> inf_parser.h -> inf_parser.c.
+ПРИОРИТЕТ 2 — ТОЧНОСТЬ КЛОНА:
+5. N2: детекция display (INT 10h) и mouse (INT 33h) вместо значений
+    из записи машины; network — по факту установленного клиента.
+6. L4: SYSTEM.INI из выбора System Information (display.drv,
+    keyboard.drv, mouse.drv, network.drv, grabber'ы, [keyboard]).
+7. Сборка WIN.COM из WIN.CNF + logo code + logo data перед Stage 2.
+8. Поле альтернативного пути в disk-промпте (оригинал умеет).
 
-ТРЕК 2 (далее, требует согласования по каждому пункту)
-* Верификация V2..V11 по загруженным файлам.
-* Проверка существования INF перед InfOpen (обход B1).
-* L2 (порядок), L6 (утечки), L5/L5b (касты и %Fs), L7, L8.
-* K1..K5 (клавиатурная цепочка).
-* S1 copy_files, S2 select_network, S5 остальные секции.
-* Решения D1, D2, L1.
+ПРИОРИТЕТ 3 — ЧИСТОТА:
+9. B4 (по согласованию), L2/L6, K3/K4, L5/L5b, L7, L8, L9/L11, L10, L12.
+10. L19, L21 и прочие Doxygen-расхождения.
+11. Удаление мёртвого кода D5-D8.
+
+ПРИОРИТЕТ 4 — РЕШЕНИЯ И РЕЖИМЫ:
+12. D4 (псевдо-диск), D1/D2, L1, S2.
+13. Режимы /h /n /a /b /t; /b требует поддержки MDA (0xB000) в video.c.
+14. V2, V4, V11 по загруженным файлам.
 
 ===============================================================================
-VII. ПОРЯДОК КОПИРОВАНИЯ (из исходной заметки)
+VIII. ПОРЯДОК КОПИРОВАНИЯ
 ===============================================================================
-system -> display -> kbd -> mouse -> далее шрифты по неуточнённой логике.
-Требует уточнения по секциям [win.copy] / [sysfonts] / [fonts] в SETUP.INF и
-экспериментально на ориинальном SETUP.EXE.
+system -> display -> kbd -> mouse -> далее шрифты.
+Уточнить по секциям [win.copy]/[sysfonts]/[fonts] в SETUP.INF и
+экспериментально на оригинальном SETUP.EXE.
 Языковые DLL — только выбранного языка, все на диске 2.
-
+SETUP.EXE и SETUP.INF — см. D4 (в оригинале оба файла диска 1).
+```

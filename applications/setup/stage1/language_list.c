@@ -152,3 +152,25 @@ void language_list_free(void) {
     language_count = 0;
 }
 
+
+/*!
+@brief Returns the language entry at position @p index (zero-based).
+Walks the list from the head. The returned pointer refers to a node
+owned by the list; the caller must not free it.
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching LanguageEntry, or NULL when the index
+    is out of range.
+@retval NULL The index is negative or >= language_list_count().
+*/
+LanguageEntry *language_list_get(int index) {
+    LanguageEntry *current = language_head;
+    int i;
+
+    if (index < 0 || index >= language_count) {
+        return NULL;
+    }
+    for (i = 0; i < index && current != NULL; i++) {
+        current = current->next;
+    }
+    return current;
+}

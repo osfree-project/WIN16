@@ -84,4 +84,12 @@ int kbdtype_list_count(void);
  */
 void kbdtype_list_free(void);
 
+/*!
+@brief Returns the keyboard type entry at position @p index (zero-based).
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching KbdTypeEntry, or NULL when out of range.
+@retval NULL The index is negative or >= kbdtype_list_count().
+*/
+KbdTypeEntry *kbdtype_list_get(int index);
+
 #endif

@@ -33,6 +33,7 @@
 #include "kbdtable_list.h"
 #include "file_list.h"
 #include "disk_list.h"
+#include "screens.h"
 
 /*!
  * @brief Global setup configuration shared by all Stage 1 modules.
@@ -231,19 +232,17 @@ void setup_config_init() {
 int copy_file_with_version_check(const char *source, const char *dest, int setupMode) {
     /* If it's a new installation, always copy */
     if (setupMode == 0) {
-        return copy_file(source, dest);
+        return expand_file(source, dest);
     }
-    
     /* For upgrade mode, check if destination exists */
     if (!file_exists(dest)) {
         log_message("New file in upgrade: %s", dest);
-        return copy_file(source, dest);
+        return expand_file(source, dest);
     }
-    
     /* Check if source is newer than destination */
     if (is_source_file_newer(source, dest)) {
         log_message("Upgrading file (source is newer): %s", dest);
-        return copy_file(source, dest);
+        return expand_file(source, dest);
     } else {
         log_message("Skipping file (destination is newer or same): %s", dest);
         return 1; /* Skip copying but return success */
@@ -445,17 +444,18 @@ void detect_setup_mode() {
 }
 
 /*!
- * @brief Verifies that the target drive has sufficient free space.
- *
- * Reads the requirement from the parsed [data] section: neededspaceNet for
- * network or administrative setup, otherwise neededspace386 / neededspace286
- * by CPU type. Upgrade mode uses reduced built-in requirements. When [data]
- * supplies no value, falls back to built-in defaults. Terminates the program
- * with exit(1) when there is not enough space.
- *
- * @note Does not return when the disk-space requirement is not met.
- */
-void check_disk_space() {
+@brief Verifies that the target drive has sufficient free space.
+Reads the requirement from the parsed [data] section: neededspaceNet for
+network or administrative setup, otherwise neededspace386 / neededspace286
+by CPU type. Upgrade mode uses reduced built-in requirements. When [data]
+supplies no value, falls back to built-in defaults. Reports insufficient
+space through display_message() and returns a failure code so the caller
+can release resources and close the log.
+@return Non-zero when the target drive has enough free space.
+@retval 1 The requirement is met; setup may continue.
+@retval 0 Insufficient free space; the caller must abort.
+*/
+int check_disk_space() {
     long requiredSpace = 0;
     long freeSpace = get_free_disk_space(g_config.windowsDir);
 
@@ -506,8 +506,10 @@ void check_disk_space() {
                 requiredSpace, freeSpace);
         display_message(message);
         log_message("Fatal: %s", message);
-        exit(1);
+        return 0;
     }
+
+    return 1;
 }
 
 /*!
@@ -594,17 +596,23 @@ static int resolve_keyboard_dll(char *buffer, int bufsize) {
 }
 
 /*!
- * @brief Creates initial WIN.INI and SYSTEM.INI files for a new installation.
- *
- * Skipped in upgrade mode. SYSTEM.INI driver and font entries are chosen
- * from the detected CPU type. The keyboard layout DLL, when required by
- * the selected machine type or by [data].defkeydll, is written as an
- * additional keyboard.dll entry.
- */
+@brief Creates initial WIN.INI and SYSTEM.INI files for a new installation.
+Skipped in upgrade mode. SYSTEM.INI display and mouse driver entries are
+taken from the confirmed System Information selections; the font triple
+follows the display family (EGA family gets EGA fonts, VGA family gets
+VGA fonts) and falls back to the CPU-based default for any other family.
+The keyboard layout DLL, when required by the selected machine type or
+by [data].defkeydll, is written as an additional keyboard.dll entry.
+*/
 void setup_configuration() {
     char wininiPath[80];
     char systeminiPath[80];
     char kbd_dll_name[80];
+    char display_drv[80];
+    char mouse_drv[80];
+    const char *disp_key;
+    int ega_family;
+    int vga_family;
     FILE *winini, *systemini;
 
     /* Only create configuration files for new installations */
@@ -612,76 +620,88 @@ void setup_configuration() {
         log_message("Skipping configuration file creation for upgrade mode");
         return;
     }
-
-    sprintf(wininiPath, "%s\\WIN.INI", g_config.windowsDir);
-    winini = fopen(wininiPath, "w");
+    sprintf(wininiPath,  "%s\\WIN.INI", g_config.windowsDir);
+    winini = fopen(wininiPath,  "w");
     if (winini) {
-        log_message("Creating WIN.INI");
-        fprintf(winini, "[Windows]\n");
-        fprintf(winini, "load=\n");
-        fprintf(winini, "run=\n");
-        fprintf(winini, "Beep=yes\n");
-        fprintf(winini, "Spooler=yes\n");
-        fprintf(winini, "NullPort=None\n");
-        fprintf(winini, "BorderWidth=3\n");
-        fprintf(winini, "CursorBlinkRate=530\n");
-        fprintf(winini, "DoubleClickSpeed=452\n");
-        fprintf(winini, "Programs=com exe bat pif\n");
-        fprintf(winini, "Documents=\n");
-        fprintf(winini, "DeviceNotSelectedTimeout=15\n");
-        fprintf(winini, "TransmissionRetryTimeout=45\n");
+        log_message( "Creating WIN.INI");
+        fprintf(winini,  "[Windows]\n");
+        fprintf(winini,  "load=\n");
+        fprintf(winini,  "run=\n");
+        fprintf(winini,  "Beep=yes\n");
+        fprintf(winini,  "Spooler=yes\n");
+        fprintf(winini,  "NullPort=None\n");
+        fprintf(winini,  "BorderWidth=3\n");
+        fprintf(winini,  "CursorBlinkRate=530\n");
+        fprintf(winini,  "DoubleClickSpeed=452\n");
+        fprintf(winini,  "Programs=com exe bat pif\n");
+        fprintf(winini,  "Documents=\n");
+        fprintf(winini,  "DeviceNotSelectedTimeout=15\n");
+        fprintf(winini,  "TransmissionRetryTimeout=45\n");
         fclose(winini);
     } else {
-        log_message("Error: Cannot create WIN.INI");
+        log_message( "Error: Cannot create WIN.INI");
     }
-
     sprintf(systeminiPath, "%s\\SYSTEM.INI", g_config.windowsDir);
     systemini = fopen(systeminiPath, "w");
     if (systemini) {
         log_message("Creating SYSTEM.INI");
         fprintf(systemini, "[boot]\n");
         fprintf(systemini, "shell=progman.exe\n");
-
-        switch (g_config.cpu_type) {
-            case 2: /* CPU_386 */
-                fprintf(systemini, "display.drv=vga.drv\n");
-                fprintf(systemini, "keyboard.drv=keyboard.drv\n");
-                fprintf(systemini, "mouse.drv=mouse.drv\n");
-                fprintf(systemini, "fixedfon.fon=vgafix.fon\n");
-                fprintf(systemini, "fonts.fon=vgasys.fon\n");
-                fprintf(systemini, "oemfonts.fon=vgaoem.fon\n");
-                break;
-            case 1: /* CPU_286 */
-                fprintf(systemini, "display.drv=vga.drv\n");
-                fprintf(systemini, "keyboard.drv=keyboard.drv\n");
-                fprintf(systemini, "mouse.drv=mouse.drv\n");
-                fprintf(systemini, "fixedfon.fon=vgafix.fon\n");
-                fprintf(systemini, "fonts.fon=vgasys.fon\n");
-                fprintf(systemini, "oemfonts.fon=vgaoem.fon\n");
-                break;
-            case 0: /* CPU_8086 */
-            default:
-                fprintf(systemini, "display.drv=ega.drv\n");
-                fprintf(systemini, "keyboard.drv=keyboard.drv\n");
-                fprintf(systemini, "mouse.drv=mouse.drv\n");
-                fprintf(systemini, "fixedfon.fon=egafix.fon\n");
-                fprintf(systemini, "fonts.fon=egasys.fon\n");
-                fprintf(systemini, "oemfonts.fon=egaoem.fon\n");
-                break;
+        sysinfo_get_confirmed_drivers(display_drv, sizeof(display_drv),
+                                      mouse_drv, sizeof(mouse_drv));
+        disp_key = sysinfo_get_display_key();
+        ega_family = (strncmp(disp_key, "ega", 3) == 0 ||
+                      strcmp(disp_key, "sv400a") == 0);
+        vga_family = (strncmp(disp_key, "vga", 3) == 0 ||
+                      strcmp(disp_key, "ct441") == 0 ||
+                      strcmp(disp_key, "v7vga") == 0 ||
+                      strcmp(disp_key, "mcga") == 0 ||
+                      strcmp(disp_key, "8514") == 0);
+        fprintf(systemini, "display.drv=%s\n",
+                display_drv[0] != '\0' ? display_drv : "vga.drv");
+        fprintf(systemini, "keyboard.drv=keyboard.drv\n");
+        fprintf(systemini, "mouse.drv=%s\n",
+                mouse_drv[0] != '\0' ? mouse_drv : "mouse.drv");
+        if (ega_family) {
+            fprintf(systemini, "fixedfon.fon=egafix.fon\n");
+            fprintf(systemini, "fonts.fon=egasys.fon\n");
+            fprintf(systemini, "oemfonts.fon=egaoem.fon\n");
+        } else if (vga_family) {
+            fprintf(systemini, "fixedfon.fon=vgafix.fon\n");
+            fprintf(systemini, "fonts.fon=vgasys.fon\n");
+            fprintf(systemini, "oemfonts.fon=vgaoem.fon\n");
+        } else {
+            switch (g_config.cpu_type) {
+                case 2: /* CPU_386 */
+                    fprintf(systemini, "fixedfon.fon=vgafix.fon\n");
+                    fprintf(systemini, "fonts.fon=vgasys.fon\n");
+                    fprintf(systemini, "oemfonts.fon=vgaoem.fon\n");
+                    break;
+                case 1: /* CPU_286 */
+                    fprintf(systemini, "fixedfon.fon=vgafix.fon\n");
+                    fprintf(systemini, "fonts.fon=vgasys.fon\n");
+                    fprintf(systemini, "oemfonts.fon=vgaoem.fon\n");
+                    break;
+                case 0: /* CPU_8086 */
+                default:
+                    fprintf(systemini, "fixedfon.fon=egafix.fon\n");
+                    fprintf(systemini, "fonts.fon=egasys.fon\n");
+                    fprintf(systemini, "oemfonts.fon=egaoem.fon\n");
+                    break;
+            }
         }
-
         if (resolve_keyboard_dll(kbd_dll_name, sizeof(kbd_dll_name))) {
             fprintf(systemini, "keyboard.dll=%s\n", kbd_dll_name);
             log_message("SYSTEM.INI: keyboard.dll=%s", kbd_dll_name);
         } else {
             log_message("SYSTEM.INI: no keyboard.dll required");
         }
-
         fclose(systemini);
     } else {
         log_message("Error: Cannot create SYSTEM.INI");
     }
 }
+
 
 /*!
  * @brief Checks whether an INF section contains at least one key=value line.
@@ -1055,29 +1075,36 @@ void select_machine_type(SetupConfig* config) {
 }
 
 /*!
- * @brief Executes the file-copy phase using the file-list system.
- *
- * Iterates through unique disk characters in the file list, prompts the
- * user to insert each disk via the UI dialog, retrieves all files for
- * that disk, and copies them to their target directories. Files from
- * disk -1 (full-path sources like SETUP.EXE) are copied without prompting.
- *
- * @return Non-zero when all files were copied successfully.
- * @retval 1 All files copied successfully or intentionally skipped.
- * @retval 0 One or more files failed to copy, or user cancelled.
- */
+@brief Executes the file-copy phase using the file-list system.
+Counts every entry first to obtain the progress denominator, paints the
+copy screen with "File Copy" as the current stage, then iterates through
+unique disk characters in the file list. The user is prompted to insert
+each disk or to type an alternate source path; the copy screen is
+repainted afterwards because the prompt repaints the whole screen. An
+entered alternate path replaces the disk registry path for that disk.
+Files from disk -1 (full-path sources like SETUP.EXE) are copied without
+prompting. A failed copy opens the file-error dialog: Retry repeats the
+attempt, Cancel aborts the phase.
+@return Non-zero when all files were copied successfully.
+@retval 1 All files copied successfully or intentionally skipped.
+@retval 0 User cancelled the operation, or a disk path was missing.
+*/
 int copy_files() {
     char disks[10];
+    char alt_path[MAX_PATH];
     int disk_count;
     int i;
     FileCopyEntry *entries;
     FileCopyEntry *current;
     char source_path[MAX_PATH];
     char dest_path[MAX_PATH];
+    char copy_desc[MAX_PATH + 16];
     char *disk_path;
     int result;
     int total_copied = 0;
     int total_failed = 0;
+    int total_files = 0;
+    int current_disk = -1;
 
     log_message("copy_files: Starting file copy using file list system");
 
@@ -1090,12 +1117,33 @@ int copy_files() {
 
     log_message("copy_files: Found %d unique disks", disk_count);
 
+    /* Count all entries first so the progress bar has a denominator */
+    for (i = 0; i < disk_count; i++) {
+        entries = file_list_get_entries_by_disk(disks[i]);
+        current = entries;
+        while (current) {
+            total_files++;
+            current = current->next;
+        }
+        if (entries) {
+            file_list_free_entries(entries);
+        }
+    }
+
+    log_message("copy_files: %d files to copy", total_files);
+
+    clear_screen();
+    draw_stage_panel(4);
+    put_string_at(24, 5, "Setup is copying files to your hard disk.",
+                  (MAIN_BG << 4) | MAIN_FG);
+    display_progress(0, total_files, "");
+
     /* Process each disk */
     for (i = 0; i < disk_count; i++) {
         int disk_char = disks[i];
 
-        log_message("copy_files: Processing disk '%c' (value=%d)", 
-                    (disk_char >= 32 && disk_char <= 126) ? disk_char : '?', 
+        log_message("copy_files: Processing disk '%c' (value=%d)",
+                    (disk_char >= 32 && disk_char <= 126) ? disk_char : '?',
                     disk_char);
 
         /* Check if this is a full-path source (disk == -1, stored as 255) */
@@ -1103,17 +1151,37 @@ int copy_files() {
             /* Full path source - no disk prompt needed, no path construction */
             disk_path = NULL;
         } else {
-            /* Prompt user to insert disk using UI dialog */
-            if (!prompt_for_disk((char)disk_char)) {
-                log_message("copy_files: User cancelled for disk '%c'", disk_char);
-                return 0;
+            /* Prompt only when switching to a different physical disk */
+            if (disk_char != current_disk) {
+                if (!prompt_for_disk_path((char)disk_char, alt_path, sizeof(alt_path))) {
+                    log_message("copy_files: User cancelled for disk '%c'", disk_char);
+                    return 0;
+                }
+                current_disk = disk_char;
+                clear_screen();
+                draw_stage_panel(4);
+                put_string_at(24, 5, "Setup is copying files to your hard disk.",
+                              (MAIN_BG << 4) | MAIN_FG);
             }
-            /* Get disk path from disk_list */
-            disk_path = get_disk_path(disk_char);
-            if (!disk_path || disk_path[0] == '\0') {
-                log_message("copy_files: ERROR - No path for disk '%c'", disk_char);
-                if (disk_path) free(disk_path);
-                return 0;
+
+            /* Alternate path typed by the user wins over the disk registry */
+            if (alt_path[0] != '\0') {
+                disk_path = (char *)malloc(strlen(alt_path) + 1);
+                if (!disk_path) {
+                    log_message("copy_files: ERROR - out of memory for alternate path");
+                    return 0;
+                }
+                strcpy(disk_path, alt_path);
+                log_message("copy_files: Using alternate path '%s' for disk '%c'",
+                            disk_path, disk_char);
+            } else {
+                /* Get disk path from disk_list */
+                disk_path = get_disk_path(disk_char);
+                if (!disk_path || disk_path[0] == '\0') {
+                    log_message("copy_files: ERROR - No path for disk '%c'", disk_char);
+                    if (disk_path) free(disk_path);
+                    return 0;
+                }
             }
         }
 
@@ -1141,17 +1209,25 @@ int copy_files() {
             sprintf(dest_path, "%s\\%s", current->dest_dir, current->dest_name);
 
             log_message("copy_files: Copying '%s' -> '%s'", source_path, dest_path);
+            sprintf(copy_desc, "Copying: %s", current->source_name);
+            display_progress(total_copied, total_files, copy_desc);
 
             /* Copy file with version check */
             result = copy_file_with_version_check(source_path, dest_path, g_config.setupMode);
-            if (result) {
-                total_copied++;
-            } else {
+            while (!result) {
                 log_message("copy_files: WARNING - Failed to copy '%s'", source_path);
                 total_failed++;
-                /* Continue copying other files instead of aborting */
+                if (!display_file_error(current->source_name)) {
+                    log_message("copy_files: User cancelled on '%s'", source_path);
+                    file_list_free_entries(entries);
+                    if (disk_path) free(disk_path);
+                    return 0;
+                }
+                result = copy_file_with_version_check(source_path, dest_path, g_config.setupMode);
             }
 
+            total_copied++;
+            display_progress(total_copied, total_files, copy_desc);
             current = current->next;
         }
 
@@ -1160,8 +1236,9 @@ int copy_files() {
         if (disk_path) free(disk_path);
     }
 
+    display_progress(total_copied, total_files, "");
     log_message("copy_files: Completed - copied %d files, failed %d", total_copied, total_failed);
 
-    /* Return success even if some files failed (they may be optional) */
     return 1;
 }
+

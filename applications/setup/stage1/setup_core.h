@@ -49,7 +49,7 @@ void update_autoexec_bat();
 void update_config_sys(void);
 void setup_directories();
 void detect_setup_mode();
-void check_disk_space();
+int check_disk_space(void);
 void setup_configuration();
 
 /* File copying logic */

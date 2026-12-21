@@ -109,4 +109,12 @@ int network_list_count(void);
  */
 void network_list_free(void);
 
+/*!
+@brief Returns the network entry at position @p index (zero-based).
+@param[in] index Zero-based position of the desired entry.
+@return Pointer to the matching NetworkEntry, or NULL when out of range.
+@retval NULL The index is negative or >= network_list_count().
+*/
+NetworkEntry *network_list_get(int index);
+
 #endif

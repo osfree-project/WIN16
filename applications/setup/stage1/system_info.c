@@ -11,74 +11,55 @@
 #include "log.h"
 
 /*!
- * @brief Detects the installed CPU family via flag-toggle tests.
- *
- * Toggles bit 14 of FLAGS to distinguish 8086 from 286-or-better,
- * then runs a second flag test to separate 286 from 386. Logs the
- * detected family.
- *
- * @return Detected CPU family code.
- * @retval 0 CPU_8086 (8086/8088).
- * @retval 1 CPU_286.
- * @retval 2 CPU_386 or better.
- *
- * @note The 286/386 separation toggles bit 14 (0x4000) rather than the
- *       EFLAGS alignment-check bit 18; on real hardware this may not
- *       distinguish 286 from 386 as the in-code comment implies.
- */
-int detect_cpu_type() {
-    unsigned short flags1, flags2;
-    
+ @brief Detects the installed CPU family via FLAGS bit tests.
+ Test 1 reads bits 12-15 of FLAGS: on 8086/8088 they are hardwired
+ to 1, on 286 and above they read as 0. Test 2 tries to set the IOPL
+ bits (12-13) via POPF: on 286 in real mode POPF cannot modify IOPL,
+ on 386 and above it can, so a stuck IOPL identifies a 286 while a
+ writable IOPL identifies 386 or better. Only 16-bit instructions are
+ used, so no invalid-opcode exception can occur on any supported CPU.
+ @return Detected CPU family code.
+ @retval 0 CPU_8086 (8086/8088).
+ @retval 1 CPU_286.
+ @retval 2 CPU_386 or better.
+*/
+int detect_cpu_type(void) {
+    unsigned short flags_mask;
+    unsigned short iopl_result;
+
+    /* Test 1: 8086 vs 286+ via FLAGS bits 12-15 */
     _asm {
         pushf
         pop ax
-        mov flags1, ax
-        xor ax, 0x4000
+        mov flags_mask, ax
+        and flags_mask, 0F000h
+    }
+    if (flags_mask == 0xF000) {
+        log_message("CPU detected: 8086");
+        return 0; /* CPU_8086 */
+    }
+
+    /* Test 2: 286 vs 386+ via IOPL stick test, 16-bit only */
+    _asm {
+        pushf
+        pop ax
+        mov bx, ax          ; save original FLAGS
+        or  ax, 3000h       ; request IOPL = 3
         push ax
         popf
         pushf
         pop ax
-        mov flags2, ax
-        push flags1
-        popf
+        mov iopl_result, ax
+        push bx
+        popf                ; restore original FLAGS
+        and iopl_result, 3000h
     }
-    
-    if ((flags1 ^ flags2) & 0x4000) {
-        /* 286 or better detected */
-        unsigned int result;
-        
-        _asm {
-            ; Try to toggle AC bit in EFLAGS (bit 18) - only works on 386+
-            pushf
-            pushf
-            pop ax
-            mov bx, ax
-            xor ax, 4000h   ; Try to change bit 18 (AC flag)
-            push ax
-            popf
-            pushf
-            pop ax
-            popf
-            cmp ax, bx
-            je not_386
-            mov result, 2   ; 386 detected
-            jmp done
-        not_386:
-            mov result, 1   ; 286 detected  
-        done:
-        }
-        
-        if (result == 2) {
-            log_message("CPU detected: 386");
-            return 2; /* CPU_386 */
-        } else {
-            log_message("CPU detected: 286");
-            return 1; /* CPU_286 */
-        }
+    if (iopl_result != 0) {
+        log_message("CPU detected: 386");
+        return 2; /* CPU_386 */
     }
-    
-    log_message("CPU detected: 8086");
-    return 0; /* CPU_8086 */
+    log_message("CPU detected: 286");
+    return 1; /* CPU_286 */
 }
 
 /*!
@@ -225,4 +206,87 @@ const char* detect_machine_id(void) {
 
     log_message("detect_machine_id: PC/XT compatible -> ID 1");
     return "1";
+}
+
+/*!
+ * @brief Detects the active display adapter and maps it to an INF key.
+ *
+ * Tries the VGA-and-later combination-code service (INT 10h, AH=1Ah)
+ * first, then the EGA information service (INT 10h, AH=12h, BL=10h),
+ * and finally falls back to the BIOS equipment word (INT 11h) for CGA.
+ * Monochrome MDA and unknown adapters yield NULL so the caller keeps
+ * the INF-derived default.
+ *
+ * @return Near pointer to a static [display] key string: "vga",
+ *         "vgamono", "mcga", "egahires", "egamono" or "cga".
+ * @retval NULL No confident answer (MDA, Hercules or absent service).
+ */
+const char *detect_display_id(void)
+{
+    union REGS regs;
+    unsigned int equip;
+    unsigned int mode;
+
+    /* VGA and later: INT 10h AH=1Ah returns AL=1Ah when supported */
+    regs.x.ax = 0x1A00;
+    int86(0x10, &regs, &regs);
+    if (regs.h.al == 0x1A) {
+        switch (regs.h.bl) {
+            case 0x08:
+                return "vga";
+            case 0x07:
+                return "vgamono";
+            case 0x0C:
+            case 0x0B:
+                return "mcga";
+            case 0x04:
+                return "egahires";
+            case 0x05:
+                return "egamono";
+            case 0x02:
+                return "cga";
+            default:
+                return NULL;
+        }
+    }
+
+    /* EGA: INT 10h AH=12h BL=10h leaves BL in 0..3 only when present */
+    regs.x.ax = 0x1200;
+    regs.h.bl = 0x10;
+    int86(0x10, &regs, &regs);
+    if (regs.h.bl <= 3) {
+        return (regs.h.bh == 1) ? "egamono" : "egahires";
+    }
+
+    /* CGA or MDA from the BIOS equipment word */
+    int86(0x11, &regs, &regs);
+    equip = regs.x.ax;
+    mode = (equip >> 4) & 3;
+    if (mode == 1 || mode == 2) {
+        return "cga";
+    }
+    return NULL;
+}
+
+/*!
+ * @brief Detects a pointing device through the mouse driver interface.
+ *
+ * Calls INT 33h AX=0000h; a present driver returns AX=0FFFFh and the
+ * button count in BX. The detected device is reported with the generic
+ * Microsoft/PS/2 key, absence with the nomouse key.
+ *
+ * @return Near pointer to a static [pointing.device] key string:
+ *         "ps2mouse" when a driver answered INT 33h, "nomouse" when
+ *         no mouse driver is installed.
+ */
+const char *detect_mouse_id(void)
+{
+    union REGS regs;
+
+    regs.x.ax = 0x0000;
+    int86(0x33, &regs, &regs);
+    if (regs.x.ax == 0xFFFF) {
+        return "ps2mouse";
+    }
+    return "nomouse";
 }
