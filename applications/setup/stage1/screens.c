@@ -263,7 +263,7 @@ by redraw_dir_field().
 static void draw_directory_layout(void)
 {
     clear_screen();
-    draw_stage_panel(3);
+    draw_stage_panel(2);
     put_string_at(24, 5, "Setup is ready to install " PRODUCT_NAME " into the following",
     (MAIN_BG << 4) | MAIN_FG);
     put_string_at(24, 6, "directory, which it will create on your hard disk:",
@@ -922,7 +922,7 @@ draw_standard_header() repaints rows 0-3.
 static void draw_sysinfo_layout(void)
 {
     clear_screen();
-    draw_stage_panel(2);
+    draw_stage_panel(3);
 
     put_string_at(24, 4, "Setup has determined that your system includes the",
                   (MAIN_BG << 4) | MAIN_FG);

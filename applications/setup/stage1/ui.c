@@ -491,8 +491,8 @@ void draw_stage_panel(int current_stage) {
     const char *stages[] = {
         "Welcome",
         "Setup Type",
-        "Configuration",
         "Target Directory",
+        "Configuration",
         "File Copy",
         "Complete"
     };
