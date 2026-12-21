@@ -109,14 +109,14 @@ void parse_disks_section(void) {
     unsigned int line_len;
     char *temp;
     char *disk_end;
-    log_message("parse_disks_section: Starting disks section parsing");
+//    log_message("parse_disks_section: Starting disks section parsing");
     hSection = InfFindSection(g_hInf, "disks");
     if (!hSection) {
-        log_message("parse_disks_section: No [disks] section found");
+//        log_message("parse_disks_section: No [disks] section found");
         return;
     }
     line_count = InfGetLineCount(hSection);
-    log_message("parse_disks_section: Found [disks] section with %d lines", line_count);
+//    log_message("parse_disks_section: Found [disks] section with %d lines", line_count);
     for (i = 0; i < line_count; i++) {
         far_line = InfGetLine(hSection, i);
         if (!far_line) continue;
@@ -127,7 +127,7 @@ void parse_disks_section(void) {
         }
         _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
-        log_message("parse_disks_section: Processing line: '%s'", line_copy);
+//        log_message("parse_disks_section: Processing line: '%s'", line_copy);
         /* Skip empty lines and comments */
         temp = line_copy;
         while (*temp && isspace((unsigned char)*temp)) temp++;
@@ -135,7 +135,7 @@ void parse_disks_section(void) {
         /* Find the equal sign separating disk number from the rest */
         equal_pos = strchr(temp, '=');
         if (!equal_pos) {
-            log_message("parse_disks_section: WARNING - no '=' found in line: %s", line_copy);
+//            log_message("parse_disks_section: WARNING - no '=' found in line: %s", line_copy);
             continue;
         }
         /* Extract disk character (before '=') - get first non-space character */
@@ -148,12 +148,12 @@ void parse_disks_section(void) {
         if (disk_end >= temp) {
             disk_char = *disk_end;
         } else {
-            log_message("parse_disks_section: WARNING - cannot extract disk character from: %s", line_copy);
+//            log_message("parse_disks_section: WARNING - cannot extract disk character from: %s", line_copy);
             continue;
         }
         /* Validate disk character */
         if (disk_char < '1' || disk_char > '9') {
-            log_message("parse_disks_section: WARNING - invalid disk character: '%c'", disk_char);
+//            log_message("parse_disks_section: WARNING - invalid disk character: '%c'", disk_char);
             continue;
         }
         /* Skip whitespace after '=' */
@@ -162,7 +162,7 @@ void parse_disks_section(void) {
         /* Now parse the three comma-separated values: path, label, tag */
         comma1 = strchr(equal_pos, ',');
         if (!comma1) {
-            log_message("parse_disks_section: WARNING - no comma found in line: %s", line_copy);
+//            log_message("parse_disks_section: WARNING - no comma found in line: %s", line_copy);
             continue;
         }
         *comma1 = '\0';
@@ -173,7 +173,7 @@ void parse_disks_section(void) {
         while (*comma1 && isspace((unsigned char)*comma1)) comma1++;
         comma2 = strchr(comma1, ',');
         if (!comma2) {
-            log_message("parse_disks_section: WARNING - only one comma found in line: %s", line_copy);
+//            log_message("parse_disks_section: WARNING - only one comma found in line: %s", line_copy);
             continue;
         }
         *comma2 = '\0';
@@ -185,12 +185,12 @@ void parse_disks_section(void) {
         strncpy(tag, comma2, sizeof(tag) - 1);
         tag[sizeof(tag) - 1] = '\0';
         trim_string(tag);
-        log_message("parse_disks_section: Parsed disk '%c': path='%s', label='%s', tag='%s'",
-                    disk_char, path, label, tag);
+//        log_message("parse_disks_section: Parsed disk '%c': path='%s', label='%s', tag='%s'",
+//                    disk_char, path, label, tag);
         /* Add to disk list */
         disk_list_add(disk_char, path, label, tag);
     }
-    log_message("parse_disks_section: Disks section parsing completed");
+//    log_message("parse_disks_section: Disks section parsing completed");
 }
 
 /*!
@@ -211,15 +211,15 @@ void parse_machine_section(void) {
     MachineEntry tmp;
     char desc_buffer[256];
     char value_buffer[256];
-    log_message("parse_machine_section: Starting machine section parsing");
+//    log_message("parse_machine_section: Starting machine section parsing");
     machine_list_init();
     hSection = InfFindSection(g_hInf, "machine");
     if (!hSection) {
-        log_message("parse_machine_section: No [machine] section found");
+//        log_message("parse_machine_section: No [machine] section found");
         return;
     }
     line_count = InfGetLineCount(hSection);
-    log_message("parse_machine_section: Found [machine] section with %d lines", line_count);
+//    log_message("parse_machine_section: Found [machine] section with %d lines", line_count);
     while (idx < line_count) {
         memset(&entry, 0, sizeof(entry));
         if (!InfParseMachineEntry(hSection, idx, &next, &entry)) {
@@ -241,17 +241,17 @@ void parse_machine_section(void) {
         }
         tmp.cookie_count = entry.cookie_count;
         machine_list_add(&tmp);
-        log_message("parse_machine_section: Added machine '%Fs' with ID '%Fs'",
-                    entry.description ? entry.description : "",
-                    entry.machine_id ? entry.machine_id : "");
+//        log_message("parse_machine_section: Added machine '%Fs' with ID '%Fs'",
+//                    entry.description ? entry.description : "",
+//                    entry.machine_id ? entry.machine_id : "");
         //InfFreeMachineEntry(&entry);
         if (next <= idx) {
             break;
         }
         idx = next;
     }
-    log_message("parse_machine_section: Machine section parsing completed, found %d entries",
-                machine_list_count());
+//    log_message("parse_machine_section: Machine section parsing completed, found %d entries",
+//                machine_list_count());
 
     /* Log full details of each machine entry */
     for (i = 0; i < machine_list_count(); i++) {
@@ -268,7 +268,7 @@ void parse_machine_section(void) {
             } else {
                 strcpy(desc_buffer, "NULL");
             }
-            log_message("  Machine %d: '%s'", i, desc_buffer);
+//            log_message("  Machine %d: '%s'", i, desc_buffer);
 
             /* Log all fields */
             if (entry->machine_id) {
@@ -276,106 +276,106 @@ void parse_machine_section(void) {
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                 _fstrncpy(value_buffer, entry->machine_id, len);
                 value_buffer[len] = '\0';
-                log_message("    machine_id: '%s'", value_buffer);
+//                log_message("    machine_id: '%s'", value_buffer);
             } else {
-                log_message("    machine_id: NULL");
+//                log_message("    machine_id: NULL");
             }
             if (entry->system_drv) {
                 unsigned int len = _fstrlen(entry->system_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                 _fstrncpy(value_buffer, entry->system_drv, len);
                 value_buffer[len] = '\0';
-                log_message("    system_drv: '%s'", value_buffer);
+//                log_message("    system_drv: '%s'", value_buffer);
             } else {
-                log_message("    system_drv: NULL");
+//                log_message("    system_drv: NULL");
             }
             if (entry->kbd_drv) {
                 unsigned int len = _fstrlen(entry->kbd_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                 _fstrncpy(value_buffer, entry->kbd_drv, len);
                 value_buffer[len] = '\0';
-                log_message("    kbd_drv: '%s'", value_buffer);
+//                log_message("    kbd_drv: '%s'", value_buffer);
             } else {
-                log_message("    kbd_drv: NULL");
+//                log_message("    kbd_drv: NULL");
             }
             if (entry->kbd_type) {
                 unsigned int len = _fstrlen(entry->kbd_type);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                 _fstrncpy(value_buffer, entry->kbd_type, len);
                 value_buffer[len] = '\0';
-                log_message("    kbd_type: '%s'", value_buffer);
+//                log_message("    kbd_type: '%s'", value_buffer);
             } else {
-                log_message("    kbd_type: NULL");
+//                log_message("    kbd_type: NULL");
             }
             if (entry->mouse_drv) {
                 unsigned int len = _fstrlen(entry->mouse_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                 _fstrncpy(value_buffer, entry->mouse_drv, len);
                 value_buffer[len] = '\0';
-                log_message("    mouse_drv: '%s'", value_buffer);
+//                log_message("    mouse_drv: '%s'", value_buffer);
             } else {
-                log_message("    mouse_drv: NULL");
+//                log_message("    mouse_drv: NULL");
             }
             if (entry->disp_drv) {
                 unsigned int len = _fstrlen(entry->disp_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                 _fstrncpy(value_buffer, entry->disp_drv, len);
                 value_buffer[len] = '\0';
-                log_message("    disp_drv: '%s'", value_buffer);
+//                log_message("    disp_drv: '%s'", value_buffer);
             } else {
-                log_message("    disp_drv: NULL");
+//                log_message("    disp_drv: NULL");
             }
             if (entry->sound_drv) {
                 unsigned int len = _fstrlen(entry->sound_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                 _fstrncpy(value_buffer, entry->sound_drv, len);
                 value_buffer[len] = '\0';
-                log_message("    sound_drv: '%s'", value_buffer);
+//                log_message("    sound_drv: '%s'", value_buffer);
             } else {
-                log_message("    sound_drv: NULL");
+//                log_message("    sound_drv: NULL");
             }
             if (entry->comm_drv) {
                 unsigned int len = _fstrlen(entry->comm_drv);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                 _fstrncpy(value_buffer, entry->comm_drv, len);
                 value_buffer[len] = '\0';
-                log_message("    comm_drv: '%s'", value_buffer);
+//                log_message("    comm_drv: '%s'", value_buffer);
             } else {
-                log_message("    comm_drv: NULL");
+//                log_message("    comm_drv: NULL");
             }
             if (entry->himem_switch) {
                 unsigned int len = _fstrlen(entry->himem_switch);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                 _fstrncpy(value_buffer, entry->himem_switch, len);
                 value_buffer[len] = '\0';
-                log_message("    himem_switch: '%s'", value_buffer);
+//                log_message("    himem_switch: '%s'", value_buffer);
             } else {
-                log_message("    himem_switch: NULL");
+//                log_message("    himem_switch: NULL");
             }
             if (entry->ebios) {
                 unsigned int len = _fstrlen(entry->ebios);
                 if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                 _fstrncpy(value_buffer, entry->ebios, len);
                 value_buffer[len] = '\0';
-                log_message("    ebios: '%s'", value_buffer);
+//                log_message("    ebios: '%s'", value_buffer);
             } else {
-                log_message("    ebios: NULL");
+//                log_message("    ebios: NULL");
             }
             /* Cookies */
-            log_message("    cookies: %d entries", entry->cookie_count);
+//            log_message("    cookies: %d entries", entry->cookie_count);
             for (j = 0; j < entry->cookie_count; j++) {
                 if (entry->cookies[j]) {
                     unsigned int len = _fstrlen(entry->cookies[j]);
                     if (len >= sizeof(value_buffer)) len = sizeof(value_buffer) - 1;
                     _fstrncpy(value_buffer, entry->cookies[j], len);
                     value_buffer[len] = '\0';
-                    log_message("      [%d]: '%s'", j, value_buffer);
+//                    log_message("      [%d]: '%s'", j, value_buffer);
                 } else {
-                    log_message("      [%d]: NULL", j);
+//                    log_message("      [%d]: NULL", j);
                 }
             }
         } else {
-            log_message("  Machine %d: NULL entry", i);
+//            log_message("  Machine %d: NULL entry", i);
         }
     }
 }
@@ -454,15 +454,15 @@ void parse_display_section(void) {
     char ega_sys[100];
     char logo_data[100];
 
-    log_message("parse_display_section: Starting display section parsing");
+//    log_message("parse_display_section: Starting display section parsing");
 
     hSection = InfFindSection(g_hInf, "display");
     if (!hSection) {
-        log_message("parse_display_section: No [display] section found");
+//        log_message("parse_display_section: No [display] section found");
         return;
     }
     line_count = InfGetLineCount(hSection);
-    log_message("parse_display_section: Found [display] section with %d lines", line_count);
+//    log_message("parse_display_section: Found [display] section with %d lines", line_count);
 
     /* Initialize display list */
     display_list_init();
@@ -479,7 +479,7 @@ void parse_display_section(void) {
         _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
 
-        log_message("parse_display_section: Processing line: '%s'", line_copy);
+//        log_message("parse_display_section: Processing line: '%s'", line_copy);
 
         /* Skip empty lines and comments */
         temp = line_copy;
@@ -489,7 +489,7 @@ void parse_display_section(void) {
         /* Find equal sign */
         equal_pos = strchr(temp, '=');
         if (!equal_pos) {
-            log_message("parse_display_section: WARNING - no '=' found in line: %s", line_copy);
+//            log_message("parse_display_section: WARNING - no '=' found in line: %s", line_copy);
             continue;
         }
 
@@ -508,7 +508,7 @@ void parse_display_section(void) {
         field_count = parse_display_fields(temp, fields, 9);
 
         if (field_count < 9) {
-            log_message("parse_display_section: WARNING - expected 9 fields, got %d in line: %s", field_count, line_copy);
+//            log_message("parse_display_section: WARNING - expected 9 fields, got %d in line: %s", field_count, line_copy);
             continue;
         }
 
@@ -570,16 +570,16 @@ void parse_display_section(void) {
             trim_string(logo_data);
         }
 
-        log_message("parse_display_section: Parsed display '%s':", display_name);
-        log_message("  driver_file: '%s'", driver_file);
-        log_message("  description: '%s'", description);
-        log_message("  resolution: '%s'", resolution);
-        log_message("  grabber_286: '%s'", grabber_286);
-        log_message("  logo_code: '%s'", logo_code);
-        log_message("  vdd_file: '%s'", vdd_file);
-        log_message("  grabber_386: '%s'", grabber_386);
-        log_message("  ega_sys: '%s'", ega_sys);
-        log_message("  logo_data: '%s'", logo_data);
+//        log_message("parse_display_section: Parsed display '%s':", display_name);
+//        log_message("  driver_file: '%s'", driver_file);
+//        log_message("  description: '%s'", description);
+//        log_message("  resolution: '%s'", resolution);
+//        log_message("  grabber_286: '%s'", grabber_286);
+//        log_message("  logo_code: '%s'", logo_code);
+//        log_message("  vdd_file: '%s'", vdd_file);
+//        log_message("  grabber_386: '%s'", grabber_386);
+//        log_message("  ega_sys: '%s'", ega_sys);
+//        log_message("  logo_data: '%s'", logo_data);
 
         /* Add to display list - now uses far pointers internally */
         display_list_add(display_name, driver_file, description, resolution,
@@ -587,7 +587,7 @@ void parse_display_section(void) {
                         ega_sys, logo_data);
     }
 
-    log_message("parse_display_section: Display section parsing completed");
+//    log_message("parse_display_section: Display section parsing completed");
 }
 
 /*!
@@ -613,14 +613,14 @@ void parse_mouse_section(void) {
     char description[256];
     char vmd[100];
     char dos_driver[100];
-    log_message("parse_mouse_section: Starting mouse section parsing");
+//    log_message("parse_mouse_section: Starting mouse section parsing");
     hSection = InfFindSection(g_hInf, "pointing.device");
     if (!hSection) {
-        log_message("parse_mouse_section: No [pointing.device] section found");
+//        log_message("parse_mouse_section: No [pointing.device] section found");
         return;
     }
     line_count = InfGetLineCount(hSection);
-    log_message("parse_mouse_section: Found [pointing.device] section with %d lines", line_count);
+//    log_message("parse_mouse_section: Found [pointing.device] section with %d lines", line_count);
     /* Initialize mouse list */
     mouse_list_init();
     for (i = 0; i < line_count; i++) {
@@ -633,7 +633,7 @@ void parse_mouse_section(void) {
         }
         _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
-        log_message("parse_mouse_section: Processing line: '%s'", line_copy);
+//        log_message("parse_mouse_section: Processing line: '%s'", line_copy);
         /* Skip empty lines and comments */
         temp = line_copy;
         while (*temp && isspace((unsigned char)*temp)) temp++;
@@ -641,7 +641,7 @@ void parse_mouse_section(void) {
         /* Find equal sign */
         equal_pos = strchr(temp, '=');
         if (!equal_pos) {
-            log_message("parse_mouse_section: WARNING - no '=' found in line: %s", line_copy);
+//            log_message("parse_mouse_section: WARNING - no '=' found in line: %s", line_copy);
             continue;
         }
         /* Extract mouse name (before '=') */
@@ -656,7 +656,7 @@ void parse_mouse_section(void) {
         memset(fields, 0, sizeof(fields));
         field_count = parse_display_fields(temp, fields, 4);
         if (field_count < 2) {
-            log_message("parse_mouse_section: WARNING - expected at least 2 fields, got %d in line: %s", field_count, line_copy);
+//            log_message("parse_mouse_section: WARNING - expected at least 2 fields, got %d in line: %s", field_count, line_copy);
             continue;
         }
         /* Process each field */
@@ -685,15 +685,15 @@ void parse_mouse_section(void) {
             dos_driver[sizeof(dos_driver) - 1] = '\0';
             trim_string(dos_driver);
         }
-        log_message("parse_mouse_section: Parsed mouse '%s':", mouse_name);
-        log_message("  driver_file: '%s'", driver_file);
-        log_message("  description: '%s'", description);
-        log_message("  vmd: '%s'", vmd);
-        log_message("  dos_driver: '%s'", dos_driver);
+//        log_message("parse_mouse_section: Parsed mouse '%s':", mouse_name);
+//        log_message("  driver_file: '%s'", driver_file);
+//        log_message("  description: '%s'", description);
+//        log_message("  vmd: '%s'", vmd);
+//        log_message("  dos_driver: '%s'", dos_driver);
         /* Add to mouse list */
         mouse_list_add(mouse_name, driver_file, description, vmd, dos_driver);
     }
-    log_message("parse_mouse_section: Mouse section parsing completed, found %d entries", mouse_list_count());
+//    log_message("parse_mouse_section: Mouse section parsing completed, found %d entries", mouse_list_count());
 }
 
 /*!
@@ -719,16 +719,16 @@ void parse_kbdtype_section(void) {
     char description[256];
     char dll[100];
     
-    log_message("parse_kbdtype_section: Starting keyboard type section parsing");
+//    log_message("parse_kbdtype_section: Starting keyboard type section parsing");
     
     hSection = InfFindSection(g_hInf, "keyboard.types");
     if (!hSection) {
-        log_message("parse_kbdtype_section: No [keyboard.types] section found");
+//        log_message("parse_kbdtype_section: No [keyboard.types] section found");
         return;
     }
     
     line_count = InfGetLineCount(hSection);
-    log_message("parse_kbdtype_section: Found [keyboard.types] section with %d lines", line_count);
+//    log_message("parse_kbdtype_section: Found [keyboard.types] section with %d lines", line_count);
     
     /* Initialize keyboard type list */
     kbdtype_list_init();
@@ -745,7 +745,7 @@ void parse_kbdtype_section(void) {
         _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
         
-        log_message("parse_kbdtype_section: Processing line: '%s'", line_copy);
+//        log_message("parse_kbdtype_section: Processing line: '%s'", line_copy);
         
         /* Skip empty lines and comments */
         temp = line_copy;
@@ -755,7 +755,7 @@ void parse_kbdtype_section(void) {
         /* Find equal sign */
         equal_pos = strchr(temp, '=');
         if (!equal_pos) {
-            log_message("parse_kbdtype_section: WARNING - no '=' found in line: %s", line_copy);
+//            log_message("parse_kbdtype_section: WARNING - no '=' found in line: %s", line_copy);
             continue;
         }
         
@@ -774,7 +774,7 @@ void parse_kbdtype_section(void) {
         field_count = parse_display_fields(temp, fields, 2);
         
         if (field_count < 1) {
-            log_message("parse_kbdtype_section: WARNING - expected at least 1 field, got %d in line: %s", field_count, line_copy);
+//            log_message("parse_kbdtype_section: WARNING - expected at least 1 field, got %d in line: %s", field_count, line_copy);
             continue;
         }
         
@@ -795,15 +795,15 @@ void parse_kbdtype_section(void) {
             trim_string(dll);
         }
         
-        log_message("parse_kbdtype_section: Parsed keyboard type '%s':", kbdtype_name);
-        log_message("  description: '%s'", description);
-        log_message("  dll: '%s'", dll);
+//        log_message("parse_kbdtype_section: Parsed keyboard type '%s':", kbdtype_name);
+//        log_message("  description: '%s'", description);
+//        log_message("  dll: '%s'", dll);
         
         /* Add to keyboard type list */
         kbdtype_list_add(kbdtype_name, description, dll);
     }
     
-    log_message("parse_kbdtype_section: Keyboard type section parsing completed, found %d entries", kbdtype_list_count());
+//    log_message("parse_kbdtype_section: Keyboard type section parsing completed, found %d entries", kbdtype_list_count());
 }
 
 /*!
@@ -828,16 +828,16 @@ void parse_kbdlay_section(void) {
     char dll[100];
     char description[256];
     
-    log_message("parse_kbdlay_section: Starting keyboard table section parsing");
+//    log_message("parse_kbdlay_section: Starting keyboard table section parsing");
     
     hSection = InfFindSection(g_hInf, "keyboard.tables");
     if (!hSection) {
-        log_message("parse_kbdlay_section: No [keyboard.tables] section found");
+//        log_message("parse_kbdlay_section: No [keyboard.tables] section found");
         return;
     }
     
     line_count = InfGetLineCount(hSection);
-    log_message("parse_kbdlay_section: Found [keyboard.tables] section with %d lines", line_count);
+//    log_message("parse_kbdlay_section: Found [keyboard.tables] section with %d lines", line_count);
     
     /* Initialize keyboard table list */
     kbdtable_list_init();
@@ -854,7 +854,7 @@ void parse_kbdlay_section(void) {
         _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
         
-        log_message("parse_kbdlay_section: Processing line: '%s'", line_copy);
+//        log_message("parse_kbdlay_section: Processing line: '%s'", line_copy);
         
         /* Skip empty lines and comments */
         temp = line_copy;
@@ -864,7 +864,7 @@ void parse_kbdlay_section(void) {
         /* Find equal sign */
         equal_pos = strchr(temp, '=');
         if (!equal_pos) {
-            log_message("parse_kbdlay_section: WARNING - no '=' found in line: %s", line_copy);
+//            log_message("parse_kbdlay_section: WARNING - no '=' found in line: %s", line_copy);
             continue;
         }
         
@@ -883,7 +883,7 @@ void parse_kbdlay_section(void) {
         field_count = parse_display_fields(temp, fields, 2);
         
         if (field_count < 1) {
-            log_message("parse_kbdlay_section: WARNING - expected at least 1 field, got %d in line: %s", field_count, line_copy);
+//            log_message("parse_kbdlay_section: WARNING - expected at least 1 field, got %d in line: %s", field_count, line_copy);
             continue;
         }
         
@@ -904,15 +904,15 @@ void parse_kbdlay_section(void) {
             trim_string(description);
         }
         
-        log_message("parse_kbdlay_section: Parsed keyboard table '%s':", kbdtable_name);
-        log_message("  dll: '%s'", dll);
-        log_message("  description: '%s'", description);
+//        log_message("parse_kbdlay_section: Parsed keyboard table '%s':", kbdtable_name);
+//        log_message("  dll: '%s'", dll);
+//        log_message("  description: '%s'", description);
         
         /* Add to keyboard table list */
         kbdtable_list_add(kbdtable_name, dll, description);
     }
     
-    log_message("parse_kbdlay_section: Keyboard table section parsing completed, found %d entries", kbdtable_list_count());
+//    log_message("parse_kbdlay_section: Keyboard table section parsing completed, found %d entries", kbdtable_list_count());
 }
 
 /*!
@@ -929,14 +929,14 @@ void parse_language_section(void) {
     int line_count;
     int i;
     LANGUAGE_ENTRY entry;
-    log_message("parse_language_section: Starting language section parsing");
+//    log_message("parse_language_section: Starting language section parsing");
     hSection = InfFindSection(g_hInf, "language");
     if (!hSection) {
-        log_message("parse_language_section: No [language] section found");
+//        log_message("parse_language_section: No [language] section found");
         return;
     }
     line_count = InfGetLineCount(hSection);
-    log_message("parse_language_section: Found [language] section with %d lines", line_count);
+//    log_message("parse_language_section: Found [language] section with %d lines", line_count);
     /* Initialize language list */
     language_list_init();
     for (i = 0; i < line_count; i++) {
@@ -978,10 +978,10 @@ void parse_language_section(void) {
                 near_desc[0] = '\0';
             }
 
-            log_message("parse_language_section: Parsed language '%s':", near_code);
-            log_message("  disk: %d", entry.disk);
-            log_message("  file: '%s'", near_file);
-            log_message("  description: '%s'", near_desc);
+//            log_message("parse_language_section: Parsed language '%s':", near_code);
+//            log_message("  disk: %d", entry.disk);
+//            log_message("  file: '%s'", near_file);
+//            log_message("  description: '%s'", near_desc);
 
             language_list_add(near_code, near_file, near_desc);
             InfFreeLanguageEntry(&entry);
@@ -1019,14 +1019,14 @@ void parse_network_section(void) {
     char *vdd_array[MAX_VDD_COUNT]; /* Array for VDD drivers */
     int vdd_count = 0;
     int j;
-    log_message("parse_network_section: Starting network section parsing");
+//    log_message("parse_network_section: Starting network section parsing");
     hSection = InfFindSection(g_hInf, "network");
     if (!hSection) {
-        log_message("parse_network_section: No [network] section found");
+//        log_message("parse_network_section: No [network] section found");
         return;
     }
     line_count = InfGetLineCount(hSection);
-    log_message("parse_network_section: Found [network] section with %d lines", line_count);
+//    log_message("parse_network_section: Found [network] section with %d lines", line_count);
     /* Initialize network list */
     network_list_init();
     for (i = 0; i < line_count; i++) {
@@ -1039,7 +1039,7 @@ void parse_network_section(void) {
         }
         _fstrncpy(line_copy, far_line, line_len);
         line_copy[line_len] = '\0';
-        log_message("parse_network_section: Processing line: '%s'", line_copy);
+//        log_message("parse_network_section: Processing line: '%s'", line_copy);
         /* Skip empty lines and comments */
         temp = line_copy;
         while (*temp && isspace((unsigned char)*temp)) temp++;
@@ -1047,7 +1047,7 @@ void parse_network_section(void) {
         /* Find equal sign */
         equal_pos = strchr(temp, '=');
         if (!equal_pos) {
-            log_message("parse_network_section: WARNING - no '=' found in line: %s", line_copy);
+//            log_message("parse_network_section: WARNING - no '=' found in line: %s", line_copy);
             continue;
         }
         /* Extract network name (before '=') */
@@ -1062,7 +1062,7 @@ void parse_network_section(void) {
         memset(fields, 0, sizeof(fields));
         field_count = parse_display_fields(temp, fields, 20); /* Increased to 20 fields */
         if (field_count < 2) {
-            log_message("parse_network_section: WARNING - expected at least 2 fields, got %d in line: %s", field_count, line_copy);
+//            log_message("parse_network_section: WARNING - expected at least 2 fields, got %d in line: %s", field_count, line_copy);
             continue;
         }
         /* Process each field */
@@ -1122,17 +1122,17 @@ void parse_network_section(void) {
                 }
             }
         }
-        log_message("parse_network_section: Parsed network '%s':", network_name);
-        log_message("  driver_file: '%s'", driver_file);
-        log_message("  description: '%s'", description);
-        log_message("  help_file: '%s'", help_file);
-        log_message("  opt_file: '%s'", opt_file);
-        log_message("  winini_sect_name: '%s'", winini_sect_name);
-        log_message("  sysini_sect_name: '%s'", sysini_sect_name);
-        log_message("  vdd_count: %d", vdd_count);
-        for (j = 0; j < vdd_count; j++) {
-            log_message("  vdd[%d]: '%s'", j, vdd_array[j]);
-        }
+//        log_message("parse_network_section: Parsed network '%s':", network_name);
+//        log_message("  driver_file: '%s'", driver_file);
+//        log_message("  description: '%s'", description);
+//        log_message("  help_file: '%s'", help_file);
+//        log_message("  opt_file: '%s'", opt_file);
+//        log_message("  winini_sect_name: '%s'", winini_sect_name);
+//        log_message("  sysini_sect_name: '%s'", sysini_sect_name);
+//        log_message("  vdd_count: %d", vdd_count);
+//        for (j = 0; j < vdd_count; j++) {
+//            log_message("  vdd[%d]: '%s'", j, vdd_array[j]);
+//        }
         /* Add to network list */
         network_list_add(network_name, driver_file, description, help_file, opt_file,
                         winini_sect_name, sysini_sect_name, vdd_array, vdd_count);
@@ -1141,7 +1141,7 @@ void parse_network_section(void) {
             if (vdd_array[j]) free(vdd_array[j]);
         }
     }
-    log_message("parse_network_section: Network section parsing completed, found %d entries", network_list_count());
+//    log_message("parse_network_section: Network section parsing completed, found %d entries", network_list_count());
 }
 
 /*!
@@ -1159,17 +1159,17 @@ void parse_data_section(void) {
     int i;
     int applied;
 
-    log_message("parse_data_section: Starting data section parsing");
+//    log_message("parse_data_section: Starting data section parsing");
 
     InfFreeDataEntry(&g_data);
 
     hSection = InfFindSection(g_hInf, "data");
     if (!hSection) {
-        log_message("parse_data_section: No [data] section found");
+//        log_message("parse_data_section: No [data] section found");
         return;
     }
     line_count = InfGetLineCount(hSection);
-    log_message("parse_data_section: Found [data] section with %d lines", line_count);
+//    log_message("parse_data_section: Found [data] section with %d lines", line_count);
 
     applied = 0;
     for (i = 0; i < line_count; i++) {
@@ -1180,24 +1180,24 @@ void parse_data_section(void) {
         }
     }
 
-    log_message("parse_data_section: Applied %d keys", applied);
-    log_message("  neededspace386: %ld", g_data.neededspace386);
-    log_message("  neededspace286: %ld", g_data.neededspace286);
-    log_message("  neededspaceNet: %ld", g_data.neededspace_net);
-    log_message("  defxlat: %d", g_data.defxlat);
-    log_message("  startup: '%Fs'", g_data.startup ? g_data.startup : "");
-    log_message("  defdir: '%Fs'", g_data.defdir ? g_data.defdir : "");
-    log_message("  shortname: '%Fs'", g_data.shortname ? g_data.shortname : "");
-    log_message("  welcome: '%Fs'", g_data.welcome ? g_data.welcome : "");
-    log_message("  deflang: '%Fs'", g_data.deflang ? g_data.deflang : "");
-    log_message("  defkeydll: '%Fs'", g_data.defkeydll ? g_data.defkeydll : "");
-    log_message("  exec: '%Fs'", g_data.exec ? g_data.exec : "");
-    log_message("  execcmd: '%Fs'", g_data.execcmd ? g_data.execcmd : "");
-    log_message("  2xlogodata: disk %d, file '%Fs'",
-                g_data.logodata_2x_disk,
-                g_data.logodata_2x_file ? g_data.logodata_2x_file : "");
-    log_message("  readme: '%Fs'", g_data.readme ? g_data.readme : "");
-    log_message("parse_data_section: Data section parsing completed");
+//    log_message("parse_data_section: Applied %d keys", applied);
+//    log_message("  neededspace386: %ld", g_data.neededspace386);
+//    log_message("  neededspace286: %ld", g_data.neededspace286);
+//    log_message("  neededspaceNet: %ld", g_data.neededspace_net);
+//    log_message("  defxlat: %d", g_data.defxlat);
+//    log_message("  startup: '%Fs'", g_data.startup ? g_data.startup : "");
+//    log_message("  defdir: '%Fs'", g_data.defdir ? g_data.defdir : "");
+//    log_message("  shortname: '%Fs'", g_data.shortname ? g_data.shortname : "");
+//    log_message("  welcome: '%Fs'", g_data.welcome ? g_data.welcome : "");
+//    log_message("  deflang: '%Fs'", g_data.deflang ? g_data.deflang : "");
+//    log_message("  defkeydll: '%Fs'", g_data.defkeydll ? g_data.defkeydll : "");
+//    log_message("  exec: '%Fs'", g_data.exec ? g_data.exec : "");
+//    log_message("  execcmd: '%Fs'", g_data.execcmd ? g_data.execcmd : "");
+//    log_message("  2xlogodata: disk %d, file '%Fs'",
+//                g_data.logodata_2x_disk,
+//                g_data.logodata_2x_file ? g_data.logodata_2x_file : "");
+//    log_message("  readme: '%Fs'", g_data.readme ? g_data.readme : "");
+//    log_message("parse_data_section: Data section parsing completed");
 }
 
 /*!
@@ -1226,7 +1226,7 @@ void apply_data_defaults(void) {
     sprintf(g_config.systemDir, "%s\\SYSTEM", g_config.windowsDir);
     sprintf(g_config.tempDir, "%s\\TEMP", g_config.windowsDir);
 
-    log_message("apply_data_defaults: windowsDir = %s", g_config.windowsDir);
+//    log_message("apply_data_defaults: windowsDir = %s", g_config.windowsDir);
 }
 
 /*!
@@ -1238,13 +1238,13 @@ void apply_data_defaults(void) {
  * order. Called from main() immediately after InfOpen().
  */
 void preparse_inf_file() {
-    log_message("preparse_inf_file: Starting INF file pre-parsing");
+//    log_message("preparse_inf_file: Starting INF file pre-parsing");
     
-    log_message("preparse_inf_file: Using INF file: %s", g_config.inf_filename);
+//    log_message("preparse_inf_file: Using INF file: %s", g_config.inf_filename);
 
     /* Diagnostic: check if INF handle is valid */
     if (!g_hInf) {
-        log_message("preparse_inf_file: ERROR - g_hInf is NULL!");
+//        log_message("preparse_inf_file: ERROR - g_hInf is NULL!");
         return;
     }
     
@@ -1253,7 +1253,7 @@ void preparse_inf_file() {
     parse_data_section();
     apply_data_defaults();
 
-    log_message("preparse_inf_file: INF file pre-parsing completed");
+//    log_message("preparse_inf_file: INF file pre-parsing completed");
 }
 
 /*!
@@ -1291,12 +1291,12 @@ static int should_copy_file(const char far *condition) {
     if (strcmp(near_condition, "Net") == 0) {
         /* Copy only for administrative setup */
         result = g_config.admin_setup;
-        log_message("File condition 'Net': copying only for admin setup (admin_setup=%d)", g_config.admin_setup);
+//        log_message("File condition 'Net': copying only for admin setup (admin_setup=%d)", g_config.admin_setup);
     } else {
         /* Copy if condition matches selected network */
         result = (strcmp(near_condition, g_config.selected_network) == 0);
-        log_message("File condition '%s': copying only for network '%s' (selected_network=%s)", 
-                   near_condition, near_condition, g_config.selected_network);
+//        log_message("File condition '%s': copying only for network '%s' (selected_network=%s)", 
+//                   near_condition, near_condition, g_config.selected_network);
     }
     
     free(near_condition);
@@ -1389,7 +1389,7 @@ static void parse_file_copy_line(const char* line, char* source, char* condition
  * appropriate installation directories.
  */
 void add_setup_files() {
-    log_message("add_setup_files: Adding setup files to copy list");
+//    log_message("add_setup_files: Adding setup files to copy list");
     
     /* Add SETUP.EXE file - disk 1 */
     file_list_add_entry('1', "SETUP.EXE", g_config.windowsDir, "SETUP.EXE");
@@ -1397,7 +1397,7 @@ void add_setup_files() {
     /* Add INF file - pseudo disk -1 with full source path */
     file_list_add_entry(-1, g_config.inf_filename, g_config.systemDir, "SETUP.INF");
     
-    log_message("add_setup_files: Setup files added to copy list");
+//    log_message("add_setup_files: Setup files added to copy list");
 }
 
 /*!
@@ -1433,14 +1433,14 @@ static void add_section_files_depth(const char* section_name, const char* dest_d
     unsigned int line_len;
 
     if (depth > MAX_COPY_MACRO_DEPTH) {
-        log_message("add_section_files: Copy macro nesting too deep at [%s], skipping", section_name);
+//        log_message("add_section_files: Copy macro nesting too deep at [%s], skipping", section_name);
         return;
     }
 
     hSection = InfFindSection(g_hInf, section_name);
     if (hSection) {
         line_count = InfGetLineCount(hSection);
-        log_message("add_section_files: Adding files from [%s] section to %s directory", section_name, dest_dir);
+//        log_message("add_section_files: Adding files from [%s] section to %s directory", section_name, dest_dir);
         for (i = 0; i < line_count; i++) {
             far_line = InfGetLine(hSection, i);
             if (!far_line) continue;
@@ -1491,8 +1491,8 @@ static void add_section_files_depth(const char* section_name, const char* dest_d
                         strncpy(macro_dir, dest_dir, sizeof(macro_dir) - 1);
                         macro_dir[sizeof(macro_dir) - 1] = '\0';
                     }
-                    log_message("add_section_files: Expanding copy macro [%s] into %s",
-                                macro_prefix, macro_dir);
+//                    log_message("add_section_files: Expanding copy macro [%s] into %s",
+//                                macro_prefix, macro_dir);
                     add_section_files_depth(macro_prefix, macro_dir, depth + 1);
                 }
                 continue;
@@ -1506,7 +1506,7 @@ static void add_section_files_depth(const char* section_name, const char* dest_d
                  * feed the copy progress display - always copy those. */
                 if (condition[0] != '\0' && condition[0] != '"' &&
                     !should_copy_file((const char far*)condition)) {
-                    log_message("add_section_files: Skipping file due to condition '%s': %s", condition, source);
+//                    log_message("add_section_files: Skipping file due to condition '%s': %s", condition, source);
                     continue; /* Skip file due to condition */
                 }
                 /* Extract disk number and filename from source */
@@ -1525,12 +1525,12 @@ static void add_section_files_depth(const char* section_name, const char* dest_d
                 }
                 /* Add to file list */
                 file_list_add_entry(disk_char, filename_only, dest_dir, dest_filename);
-                log_message("add_section_files: Added file - disk: %c, source: '%s', dest: '%s'",
-                            disk_char, filename_only, dest_filename);
+//                log_message("add_section_files: Added file - disk: %c, source: '%s', dest: '%s'",
+//                            disk_char, filename_only, dest_filename);
             }
         }
     } else {
-        log_message("add_section_files: Warning: [%s] section not found in INF file", section_name);
+//        log_message("add_section_files: Warning: [%s] section not found in INF file", section_name);
     }
 }
 
@@ -1551,7 +1551,7 @@ void add_section_files(const char* section_name, const char* dest_dir) {
  * Finishes by dumping the resulting file list to the log for diagnostics.
  */
 void parse_inf_file() {
-    log_message("parse_inf_file: Starting INF file parsing");
+//    log_message("parse_inf_file: Starting INF file parsing");
     
     /* Add setup files to copy list */
     add_setup_files();
@@ -1567,7 +1567,7 @@ void parse_inf_file() {
         add_section_files("windows.system.386", g_config.systemDir);
     } else {
         /* Skip windows.system.386 section for non-386 CPU */
-        log_message("parse_inf_file: Not 386 CPU, skipping windows.system.386 section");
+//        log_message("parse_inf_file: Not 386 CPU, skipping windows.system.386 section");
     }
 
     /* Expand the copy-macro section: [win.copy] on 286, [win.copy.win386]
@@ -1581,5 +1581,5 @@ void parse_inf_file() {
     /* Dump file list contents for verification */
     file_list_dump();
     
-    log_message("parse_inf_file: INF file parsing completed");
+//    log_message("parse_inf_file: INF file parsing completed");
 }

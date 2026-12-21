@@ -163,7 +163,7 @@ int copy_file(const char *source, const char *dest) {
     
     if (source == NULL || dest == NULL) return 0;
     
-    log_message("Copying file: %s -> %s", source, dest);
+//    log_message("Copying file: %s -> %s", source, dest);
     
     src = fopen(source, "rb");
     if (!src) {
@@ -181,7 +181,7 @@ int copy_file(const char *source, const char *dest) {
     
     dst = fopen(dest, "wb");
     if (!dst) {
-        log_message("Error: Cannot open destination file %s", dest);
+//        log_message("Error: Cannot open destination file %s", dest);
         fclose(src);
         return 0;
     }
@@ -197,7 +197,7 @@ int copy_file(const char *source, const char *dest) {
     
     fclose(src);
     fclose(dst);
-    log_message("Successfully copied: %s", source);
+//    log_message("Successfully copied: %s", source);
     return 1;
 }
 
@@ -238,7 +238,7 @@ static int szdd_decompress(FILE *src, FILE *dst, unsigned long out_size) {
 
     window = (unsigned char far *)_fmalloc(4096);
     if (!window) {
-        log_message("szdd_decompress: ERROR - cannot allocate window");
+//        log_message("szdd_decompress: ERROR - cannot allocate window");
         return 0;
     }
     _fmemset(window, 0x20, 4096);
@@ -322,8 +322,8 @@ static int szdd_decompress(FILE *src, FILE *dst, unsigned long out_size) {
     _ffree(window);
 
     if (ok && produced != out_size) {
-        log_message("szdd_decompress: ERROR - length mismatch, expected %lu, got %lu",
-                    out_size, produced);
+//        log_message("szdd_decompress: ERROR - length mismatch, expected %lu, got %lu",
+//                    out_size, produced);
         ok = 0;
     }
 
@@ -399,8 +399,8 @@ int expand_file(const char *source, const char *dest) {
             /* Replace the LAST character of the extension with '$' */
             dotPos[strlen(dotPos) - 1] = '$';
             if (is_compressed_file(dollarSource) || file_exists(dollarSource)) {
-                log_message("Source '%s' not found, using disk variant '%s'",
-                            source, dollarSource);
+//                log_message("Source '%s' not found, using disk variant '%s'",
+//                            source, dollarSource);
                 source = dollarSource;
             }
         }
@@ -410,23 +410,23 @@ int expand_file(const char *source, const char *dest) {
         return copy_file(source, dest);
     }
 
-    log_message("Expanding compressed file: %s -> %s", source, dest);
+//    log_message("Expanding compressed file: %s -> %s", source, dest);
 
     src = fopen(source, "rb");
     if (!src) {
-        log_message("Error: Cannot open source file %s", source);
+//        log_message("Error: Cannot open source file %s", source);
         return 0;
     }
 
     if (fread(header, 1, 14, src) != 14) {
-        log_message("Error: Cannot read SZDD header from %s", source);
+//        log_message("Error: Cannot read SZDD header from %s", source);
         fclose(src);
         return 0;
     }
 
     if (header[8] != 'A') {
-        log_message("Error: Unsupported SZDD compression mode 0x%02X in %s",
-                    (unsigned int)header[8], source);
+//        log_message("Error: Unsupported SZDD compression mode 0x%02X in %s",
+//                    (unsigned int)header[8], source);
         fclose(src);
         return 0;
     }
@@ -446,7 +446,7 @@ int expand_file(const char *source, const char *dest) {
 
     dst = fopen(dest, "wb");
     if (!dst) {
-        log_message("Error: Cannot open destination file %s", dest);
+//        log_message("Error: Cannot open destination file %s", dest);
         fclose(src);
         return 0;
     }
@@ -457,12 +457,12 @@ int expand_file(const char *source, const char *dest) {
     fclose(dst);
 
     if (!result) {
-        log_message("Error: Expansion failed for %s", source);
+//        log_message("Error: Expansion failed for %s", source);
         remove(dest);
         return 0;
     }
 
-    log_message("Successfully expanded: %s (%lu bytes)", source, out_size);
+//    log_message("Successfully expanded: %s (%lu bytes)", source, out_size);
     return 1;
 }
 
@@ -504,13 +504,13 @@ int append_expanded_part(const char *src_path, FILE *dst, unsigned long *total) 
             dotPos[strlen(dotPos) - 1] = '$';
             src = fopen(dollarSource, "rb");
             if (src) {
-                log_message("Source '%s' not found, using disk variant '%s'",
-                            src_path, dollarSource);
+//                log_message("Source '%s' not found, using disk variant '%s'",
+//                            src_path, dollarSource);
                 src_path = dollarSource;
             }
         }
         if (!src) {
-            log_message("append_expanded_part: Cannot open '%s'", src_path);
+//            log_message("append_expanded_part: Cannot open '%s'", src_path);
             return 0;
         }
     }
@@ -520,7 +520,7 @@ int append_expanded_part(const char *src_path, FILE *dst, unsigned long *total) 
      * copy list is built), so extra fopen() calls inside
      * is_compressed_file() can fail and misclassify SZDD parts. */
     if (fread(header, 1, 14, src) != 14) {
-        log_message("append_expanded_part: Cannot read header from %s", src_path);
+//        log_message("append_expanded_part: Cannot read header from %s", src_path);
         fclose(src);
         return 0;
     }
@@ -536,7 +536,7 @@ int append_expanded_part(const char *src_path, FILE *dst, unsigned long *total) 
         result = szdd_decompress(src, dst, out_size);
         fclose(src);
         if (!result) {
-            log_message("append_expanded_part: Expansion failed for %s", src_path);
+//            log_message("append_expanded_part: Expansion failed for %s", src_path);
             return 0;
         }
         *total += out_size;
