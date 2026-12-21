@@ -33,6 +33,7 @@
 #include "kbdtable_list.h"
 #include "file_list.h"
 #include "disk_list.h"
+#include "display_list.h"
 #include "screens.h"
 
 /*!
@@ -647,9 +648,12 @@ void setup_configuration() {
         log_message("Creating SYSTEM.INI");
         fprintf(systemini, "[boot]\n");
         fprintf(systemini, "shell=progman.exe\n");
-        sysinfo_get_confirmed_drivers(display_drv, sizeof(display_drv),
-                                      mouse_drv, sizeof(mouse_drv));
-        disp_key = sysinfo_get_display_key();
+        /* Read the cached confirmed drivers - the pick-lists may already
+         * be released at this point (heap pressure during the copy list
+         * build), so sysinfo_get_confirmed_drivers() must not be used. */
+        strcpy(display_drv, g_config.display_drv);
+        strcpy(mouse_drv, g_config.mouse_drv);
+        disp_key = g_config.display_key;
         ega_family = (strncmp(disp_key, "ega", 3) == 0 ||
                       strcmp(disp_key, "sv400a") == 0);
         vga_family = (strncmp(disp_key, "vga", 3) == 0 ||
@@ -905,6 +909,148 @@ void copy_machine_files(const SetupConfig* config) {
     
     /* Note: Other drivers (kbd, mouse, display, etc.) are handled by other parts of setup */
     log_message("Machine-specific file copy completed for: %s", config->machine_name);
+}
+
+/*!
+ * @brief Caches the confirmed display and mouse configuration in g_config.
+ *
+ * Copies the display key, driver file, logo code, logo data and mouse
+ * driver from the pick-lists into g_config so the lists can be released
+ * before the copy list is built. Called once, after the System
+ * Information screen is confirmed.
+ */
+void cache_display_config(void) {
+    DisplayEntry *display;
+    const char *key;
+    unsigned int len;
+
+    g_config.display_key[0] = '\0';
+    g_config.display_drv[0] = '\0';
+    g_config.display_logo_code[0] = '\0';
+    g_config.display_logo_data[0] = '\0';
+    g_config.mouse_drv[0] = '\0';
+
+    sysinfo_get_confirmed_drivers(g_config.display_drv, sizeof(g_config.display_drv),
+                                  g_config.mouse_drv, sizeof(g_config.mouse_drv));
+
+    key = sysinfo_get_display_key();
+    strncpy(g_config.display_key, key, sizeof(g_config.display_key) - 1);
+    g_config.display_key[sizeof(g_config.display_key) - 1] = '\0';
+
+    display = display_list_find(key);
+    if (display != NULL) {
+        if (display->logo_code != NULL) {
+            len = _fstrlen(display->logo_code);
+            if (len >= sizeof(g_config.display_logo_code)) len = sizeof(g_config.display_logo_code) - 1;
+            _fstrncpy(g_config.display_logo_code, display->logo_code, len);
+            g_config.display_logo_code[len] = '\0';
+        }
+        if (display->logo_data != NULL) {
+            len = _fstrlen(display->logo_data);
+            if (len >= sizeof(g_config.display_logo_data)) len = sizeof(g_config.display_logo_data) - 1;
+            _fstrncpy(g_config.display_logo_data, display->logo_data, len);
+            g_config.display_logo_data[len] = '\0';
+        }
+    }
+
+    log_message("cache_display_config: display '%s' drv '%s' logo '%s'+'%s' mouse '%s'",
+                g_config.display_key, g_config.display_drv,
+                g_config.display_logo_code, g_config.display_logo_data,
+                g_config.mouse_drv);
+}
+
+/*!
+ * @brief Assembles the Windows startup stub WIN.COM, exactly like the
+ * original Setup does.
+ *
+ * WIN.COM is the byte concatenation of three files: the stub WIN.CNF
+ * (from [windows.system]), the logo code (.LGO) and the logo data (.RLE)
+ * named by the confirmed [display] entry. Logo files carry their source
+ * disk prefix ("2:vgalogo.lgo"); the prefix selects the source path from
+ * the [disks] registry. When a part is missing the build is skipped with
+ * a log message so the caller can fall back to not launching Windows.
+ *
+ * @return 1 when WIN.COM was written, 0 on any failure.
+ * @retval 1 %windir%\WIN.COM now holds CNF + LGO + RLE.
+ * @retval 0 A part was missing or the destination could not be written.
+ */
+int build_win_com(void) {
+    char win_com_path[MAX_PATH];
+    char cnf_path[MAX_PATH];
+    char part_path[MAX_PATH];
+    char near_logo[MAX_PATH];
+    char *disk_path;
+    char disk_char;
+    FILE *dst;
+    unsigned long total = 0;
+
+    if (g_config.display_logo_code[0] == '\0' || g_config.display_logo_data[0] == '\0') {
+        log_message("build_win_com: No logo files for display '%s', skipping WIN.COM build",
+                    g_config.display_key);
+        return 0;
+    }
+
+    /* Part 1: WIN.CNF from the freshly installed SYSTEM directory */
+    sprintf(cnf_path, "%s\\WIN.CNF", g_config.systemDir);
+    if (!file_exists(cnf_path)) {
+        log_message("build_win_com: '%s' not found, skipping WIN.COM build", cnf_path);
+        return 0;
+    }
+
+    sprintf(win_com_path, "%s\\WIN.COM", g_config.windowsDir);
+    dst = fopen(win_com_path, "wb");
+    if (!dst) {
+        log_message("build_win_com: Cannot create '%s'", win_com_path);
+        return 0;
+    }
+
+    if (!append_expanded_part(cnf_path, dst, &total)) {
+        fclose(dst);
+        remove(win_com_path);
+        return 0;
+    }
+
+    /* logo code (cached with its source disk prefix) */
+    strcpy(near_logo, g_config.display_logo_code);
+    disk_char = near_logo[0];
+    remove_disk_prefix(near_logo);
+    disk_path = get_disk_path(disk_char);
+    if (disk_path == NULL) {
+        log_message("build_win_com: No path for disk '%c', skipping logo code", disk_char);
+        fclose(dst);
+        remove(win_com_path);
+        return 0;
+    }
+    sprintf(part_path, "%s\\%s", disk_path, near_logo);
+    free(disk_path);
+    if (!append_expanded_part(part_path, dst, &total)) {
+        fclose(dst);
+        remove(win_com_path);
+        return 0;
+    }
+
+    /* logo data */
+    strcpy(near_logo, g_config.display_logo_data);
+    disk_char = near_logo[0];
+    remove_disk_prefix(near_logo);
+    disk_path = get_disk_path(disk_char);
+    if (disk_path == NULL) {
+        log_message("build_win_com: No path for disk '%c', skipping logo data", disk_char);
+        fclose(dst);
+        remove(win_com_path);
+        return 0;
+    }
+    sprintf(part_path, "%s\\%s", disk_path, near_logo);
+    free(disk_path);
+    if (!append_expanded_part(part_path, dst, &total)) {
+        fclose(dst);
+        remove(win_com_path);
+        return 0;
+    }
+
+    fclose(dst);
+    log_message("build_win_com: WIN.COM built at '%s' (%lu bytes)", win_com_path, total);
+    return 1;
 }
 
 /*!

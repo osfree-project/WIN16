@@ -25,6 +25,8 @@
 #include "language_list.h"
 #include "network_list.h"
 #include "kbdtable_list.h"
+#include "display_list.h"
+#include "mouse_list.h"
 
 /*!
  * @brief Launches Stage 2 of the setup process (Janus environment).
@@ -313,13 +315,18 @@ int main(int argc, char *argv[])
     /* Parse [disks] so the copy phase can resolve source paths and labels */
     parse_disks_section();
 
-    /* The System Information screen is done; the language, network and
-     * keyboard-layout lists are no longer needed. Release them before
-     * the copy list is built - with all five disks expanded the list
-     * needs the heap more than the pick-lists do. */
+    /* The System Information screen is done. Cache what the later phases
+     * need from the display and mouse lists, then release ALL pick-lists:
+     * the copy list of all five disks needs the heap more than they do,
+     * and the copy phase itself allocates nothing (zero-allocation
+     * iteration), so the freed space carries the copy through. */
+    cache_display_config();
+    display_list_free();
+    mouse_list_free();
     language_list_free();
     network_list_free();
     kbdtable_list_free();
+
 
     /* parse SETUP.INF according config */
     parse_inf_file();
@@ -333,6 +340,9 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
     
+    /* Assemble WIN.COM (WIN.CNF + logo code + logo data) like the original */
+    build_win_com();
+
     /* Update configuration */
     update_autoexec_bat();
     update_config_sys();

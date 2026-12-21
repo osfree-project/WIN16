@@ -32,6 +32,14 @@ typedef struct {
     /* Machine selection */
     int selected_machine;
     char machine_name[50];
+
+    /* Confirmed display configuration, cached before the pick-lists are
+     * released: used by SYSTEM.INI generation and the WIN.COM build. */
+    char display_key[64];      /*!< [display] key, e.g. "vga" */
+    char display_drv[64];      /*!< display driver file, e.g. "vga.drv" */
+    char display_logo_code[64];/*!< logo code file with disk prefix */
+    char display_logo_data[64];/*!< logo data file with disk prefix */
+    char mouse_drv[64];        /*!< mouse driver file, e.g. "mouse.drv" */
 } SetupConfig;
 
 extern SetupConfig g_config;
@@ -61,6 +69,28 @@ int copy_files();
 /* Machine selection and configuration */
 void select_machine_type(SetupConfig* config);
 void copy_machine_files(const SetupConfig* config);
+
+/*!
+ * @brief Assembles the Windows startup stub WIN.COM from WIN.CNF plus
+ * the logo code and logo data of the confirmed display driver.
+ *
+ * Mirrors the original Setup: WIN.COM is the byte concatenation of the
+ * three parts. Logo files are resolved through their [disks] prefix.
+ *
+ * @return 1 when WIN.COM was written to %windir%, 0 on any failure.
+ * @retval 1 %windir%\WIN.COM holds CNF + LGO + RLE.
+ * @retval 0 A part was missing or the destination could not be written.
+ */
+int build_win_com(void);
+
+/*!
+ * @brief Caches the confirmed display and mouse configuration into
+ * g_config so the pick-lists can be released before the copy phase.
+ *
+ * Must be called after the System Information screen is confirmed and
+ * before display_list_free()/mouse_list_free().
+ */
+void cache_display_config(void);
 
 /*!
  * @brief Prompts the user to select a network configuration.

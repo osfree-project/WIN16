@@ -466,3 +466,97 @@ int expand_file(const char *source, const char *dest) {
     return 1;
 }
 
+/*!
+ * @brief Appends one source file to an open destination stream, expanding
+ * SZDD-compressed sources on the fly.
+ * Used by the WIN.COM builder, which concatenates WIN.CNF with the logo
+ * code and logo data: on the distribution disks the logo files are
+ * SZDD-compressed, and WIN.COM must contain the expanded bytes. When the
+ * exact source name is absent, the '$'-renamed disk variant is tried,
+ * mirroring expand_file(). The number of bytes written is added to
+ * *total.
+ * @param[in]     src_path File to append (plain or SZDD-compressed).
+ * @param[in,out] dst      Open destination stream (WIN.COM being built).
+ * @param[in,out] total    Running byte counter, increased on success.
+ * @return 1 on success, 0 when the source cannot be read, the header is
+ *         invalid, decompression fails, or writing fails.
+ */
+int append_expanded_part(const char *src_path, FILE *dst, unsigned long *total) {
+    FILE *src;
+    unsigned char header[14];
+    unsigned char buffer[2048];
+    unsigned long out_size;
+    char dollarSource[MAX_PATH];
+    char *dotPos;
+    size_t bytes;
+    int result;
+
+    if (src_path == NULL || dst == NULL || total == NULL) return 0;
+
+    src = fopen(src_path, "rb");
+    if (!src) {
+        /* '$'-variant fallback: distribution disks rename some
+         * extensions with a trailing '$' (SMARTDRV.SYS -> SMARTDRV.SY$) */
+        strncpy(dollarSource, src_path, sizeof(dollarSource) - 1);
+        dollarSource[sizeof(dollarSource) - 1] = '\0';
+        dotPos = strrchr(dollarSource, '.');
+        if (dotPos != NULL && dotPos[1] != '\0') {
+            dotPos[strlen(dotPos) - 1] = '$';
+            src = fopen(dollarSource, "rb");
+            if (src) {
+                log_message("Source '%s' not found, using disk variant '%s'",
+                            src_path, dollarSource);
+                src_path = dollarSource;
+            }
+        }
+        if (!src) {
+            log_message("append_expanded_part: Cannot open '%s'", src_path);
+            return 0;
+        }
+    }
+
+    /* Read the 14-byte candidate header once and classify in place:
+     * at this point the heap is nearly exhausted (the whole five-disk
+     * copy list is built), so extra fopen() calls inside
+     * is_compressed_file() can fail and misclassify SZDD parts. */
+    if (fread(header, 1, 14, src) != 14) {
+        log_message("append_expanded_part: Cannot read header from %s", src_path);
+        fclose(src);
+        return 0;
+    }
+
+    if (header[0] == 'S' && header[1] == 'Z' && header[2] == 'D' && header[3] == 'D'
+        && header[4] == 0x88 && header[5] == 0xF0 && header[6] == 0x27
+        && header[7] == 0x33 && header[8] == 'A') {
+        /* SZDD source: decompress the remainder into dst */
+        out_size = (unsigned long)header[10]
+                 | ((unsigned long)header[11] << 8)
+                 | ((unsigned long)header[12] << 16)
+                 | ((unsigned long)header[13] << 24);
+        result = szdd_decompress(src, dst, out_size);
+        fclose(src);
+        if (!result) {
+            log_message("append_expanded_part: Expansion failed for %s", src_path);
+            return 0;
+        }
+        *total += out_size;
+        return 1;
+    }
+
+    /* Plain file: write back the 14 buffered bytes, then append the rest */
+    if (fwrite(header, 1, 14, dst) != 14) {
+        fclose(src);
+        return 0;
+    }
+    *total += 14;
+    while ((bytes = fread(buffer, 1, sizeof(buffer), src)) > 0) {
+        if (fwrite(buffer, 1, bytes, dst) != bytes) {
+            fclose(src);
+            return 0;
+        }
+        *total += bytes;
+    }
+    fclose(src);
+    return 1;
+}
+

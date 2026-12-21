@@ -52,6 +52,12 @@ void file_list_add_entry(char disk, const char *source_name, const char *dest_di
  * @brief Builds a new list containing copies of every entry whose disk
  *        field matches @p disk.
  *
+ * @deprecated No caller uses this anymore: with the packed single-block
+ *        entries of file_list_add_entry() the deep copy both wastes the
+ *        16-bit heap and its strings are no longer released by
+ *        file_list_free_entries(). Use file_list_first_by_disk() /
+ *        file_list_next_by_disk() instead.
+ *
  * Walks the master list and deep-copies matching entries into a
  * separately-linked list. The caller owns the returned list and must
  * release it with file_list_free_entries().
@@ -63,6 +69,29 @@ void file_list_add_entry(char disk, const char *source_name, const char *dest_di
  *              or memory allocation failed for the first copy.
  */
 FileCopyEntry *file_list_get_entries_by_disk(char disk);
+
+/*!
+ * @brief Zero-allocation iteration over the entries of one disk.
+ *
+ * Returns the first master-list entry whose disk field matches @p disk;
+ * continue with file_list_next_by_disk(). Unlike
+ * file_list_get_entries_by_disk() no nodes are copied, so iterating the
+ * full five-disk file list cannot exhaust the heap.
+ *
+ * @param[in] disk Disk character to filter by.
+ * @return First matching entry, or NULL when none match.
+ */
+FileCopyEntry *file_list_first_by_disk(char disk);
+
+/*!
+ * @brief Continues zero-allocation iteration over one disk's entries.
+ *
+ * @param[in] disk Disk character being iterated.
+ * @param[in] prev  Last entry returned by file_list_first_by_disk() or
+ *                  this function.
+ * @return Next matching entry after @p prev, or NULL at the end.
+ */
+FileCopyEntry *file_list_next_by_disk(char disk, FileCopyEntry *prev);
 
 /*!
  * @brief Releases every node in a file-copy entries list.
@@ -111,29 +140,5 @@ int file_list_get_unique_disks(char *disks, int max_disks);
  * development.
  */
 void file_list_dump(void);
-
-/*!
- * @brief Zero-allocation iteration over the entries of one disk.
- *
- * Returns the first master-list entry whose disk field matches @p disk;
- * continue with file_list_next_by_disk(). Unlike
- * file_list_get_entries_by_disk() no nodes are copied, so iterating the
- * full five-disk file list cannot exhaust the heap.
- *
- * @param[in] disk Disk character to filter by.
- * @return First matching entry, or NULL when none match.
- */
-FileCopyEntry *file_list_first_by_disk(char disk);
-
-/*!
- * @brief Continues zero-allocation iteration over one disk's entries.
- *
- * @param[in] disk Disk character being iterated.
- * @param[in] prev  Last entry returned by file_list_first_by_disk() or
- *                  this function.
- * @return Next matching entry after @p prev, or NULL at the end.
- */
-FileCopyEntry *file_list_next_by_disk(char disk, FileCopyEntry *prev);
-
 
 #endif

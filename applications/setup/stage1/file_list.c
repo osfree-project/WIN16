@@ -36,49 +36,37 @@ static FileCopyEntry *file_list_head = NULL;
 void file_list_add_entry(char disk, const char *source_name, const char *dest_dir, const char *dest_name) {
     FileCopyEntry *new_entry;
     FileCopyEntry *current;
+    size_t src_len, dir_len, name_len;
+    char *pool;
 
 //    log_message("file_list_add_entry: Adding file copy entry - disk: %d, source: '%s', dest_dir: '%s', dest_name: '%s'",
 //                disk, source_name, dest_dir, dest_name);
 
-    /* Create new entry */
-    new_entry = (FileCopyEntry *)malloc(sizeof(FileCopyEntry));
+    /* All five disks expand to ~70 entries; separate mallocs per string
+     * exhaust the 16-bit near heap (and fragment what is left so that
+     * fopen() during the copy phase fails). Pack node and strings into
+     * ONE allocation instead. */
+    src_len = strlen(source_name) + 1;
+    dir_len = strlen(dest_dir) + 1;
+    name_len = strlen(dest_name) + 1;
+    new_entry = (FileCopyEntry *)malloc(sizeof(FileCopyEntry) + src_len + dir_len + name_len);
     if (!new_entry) {
         log_message("file_list_add_entry: ERROR - memory allocation failed for new entry");
         return;
     }
 
-    /* Initialize fields */
+    /* Initialize fields; strings live in the tail of the same block */
+    pool = (char *)(new_entry + 1);
     new_entry->disk = disk;
 
-    new_entry->source_name = (char *)malloc(strlen(source_name) + 1);
-    if (new_entry->source_name) {
-        strcpy(new_entry->source_name, source_name);
-    } else {
-        log_message("file_list_add_entry: ERROR - memory allocation failed for source_name");
-        free(new_entry);
-        return;
-    }
-
-    new_entry->dest_dir = (char *)malloc(strlen(dest_dir) + 1);
-    if (new_entry->dest_dir) {
-        strcpy(new_entry->dest_dir, dest_dir);
-    } else {
-        log_message("file_list_add_entry: ERROR - memory allocation failed for dest_dir");
-        free(new_entry->source_name);
-        free(new_entry);
-        return;
-    }
-
-    new_entry->dest_name = (char *)malloc(strlen(dest_name) + 1);
-    if (new_entry->dest_name) {
-        strcpy(new_entry->dest_name, dest_name);
-    } else {
-        log_message("file_list_add_entry: ERROR - memory allocation failed for dest_name");
-        free(new_entry->source_name);
-        free(new_entry->dest_dir);
-        free(new_entry);
-        return;
-    }
+    new_entry->source_name = pool;
+    memcpy(pool, source_name, src_len);
+    pool += src_len;
+    new_entry->dest_dir = pool;
+    memcpy(pool, dest_dir, dir_len);
+    pool += dir_len;
+    new_entry->dest_name = pool;
+    memcpy(pool, dest_name, name_len);
 
     new_entry->next = NULL;
 
@@ -223,7 +211,6 @@ FileCopyEntry *file_list_next_by_disk(char disk, FileCopyEntry *prev) {
     return current;
 }
 
-
 /*!
  * @brief Collects the distinct disk characters referenced in the
  *        master list into the caller-supplied buffer.
@@ -312,9 +299,7 @@ void file_list_free_all(void) {
     current = file_list_head;
     while (current) {
         next = current->next;
-        if (current->source_name) free(current->source_name);
-        if (current->dest_dir) free(current->dest_dir);
-        if (current->dest_name) free(current->dest_name);
+        /* Strings are packed into the node block - one free covers all. */
         free(current);
         count++;
         current = next;
@@ -345,9 +330,8 @@ void file_list_free_entries(FileCopyEntry *entries) {
     current = entries;
     while (current) {
         next = current->next;
-        if (current->source_name) free(current->source_name);
-        if (current->dest_dir) free(current->dest_dir);
-        if (current->dest_name) free(current->dest_name);
+        /* source_name/dest_dir/dest_name live inside the node block
+         * (single-allocation packing), so freeing the node frees them. */
         free(current);
         count++;
         current = next;
